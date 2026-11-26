@@ -473,5 +473,7 @@ en boot, en tur til fjernsynet og en times fejlsøgning.
   Skærmtilpasning, eller omdøb HDMI-indgangen til "PC". Så kan kompensationen slås helt
   fra og billedet bliver skarpt i kanterne.
 - `rockchip,disp-policy = <0>` ville få kernen til selv at programmere timingen uden at
-  røre opstartsprogrammet (og dermed formentlig løse DPMS-fejlen). Kan bages ind med
-  `DTB_PATCH=policy`. **Ikke afprøvet på hardware.**
+  røre opstartsprogrammet. Kan bages ind med `DTB_PATCH=policy`.
+  **Afprøvet 25. nov 2026: boksen stoppede ved g-logo uden netværk.** Årsagen er
+  ikke bevist uden seriel konsol, men varianten er ikke en sikker standard. `09`
+  bruger derfor `DTB_PATCH=none` som standard.

@@ -287,13 +287,40 @@ GPU-/WebGL-runtimen lægges derfor på efter første boot.
    bash devuan/find_box.sh
    ```
 
-3. Installer den kendte spilruntime fra en fungerende boks:
+3. Flash den GPU-kompatible kernel. `09`/`testflash.sh` bevarer nemlig
+   vendor-kernen `#168`, mens DDK 1.5 kræver clone3-kernen:
+
+   ```bash
+   sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
+     DI -b devuan/gpu/kernelbuild/out/wifi-retry/ramfs-wifi-retry.img
+   ```
+
+   Tag strømmen af/på. `wifi-retry` indeholder både clone3-fixet og de
+   længere AP6354-timeouts. Rollback er
+   `out/clone3fix/ramfs-clone3fix.img`; ved helt mistænkelig boot kan hele
+   basen flashes igen med `UF`.
+
+4. Installer den kendte spilruntime fra en fungerende boks:
 
    ```bash
    bash devuan/gpu/provision_game_box.sh <ny-ip> <kendt-god-ip>
    ```
 
-Provisioneringen kopierer vendors `system.img`, Hybris-broerne,
+   Hvis de to bokse ikke kan være på netværket samtidig, så sørg for at
+   `devuan/gpu/source-cache` indeholder kildens komplette GPU-runtime
+   (`system.img`, `gpu-libs.tar.gz`, `glxtest` og ARM-binærerne), flyt
+   kablet, og kør derefter provisioning uden kilde-IP:
+
+   ```bash
+   bash devuan/gpu/export_game_kit.sh <kendt-god-ip>
+   bash devuan/gpu/provision_game_box.sh <ny-ip>
+   ```
+
+Provisioneringen vælger kildens patchede `system.img` og Hybris-biblioteker
+fra `source-cache`, når de findes; ellers bruges `vendor_root`. Det er
+vigtigt: kildens image er 262 MB mod vendors 198 MB og indeholder den
+færdigpatchede GPU-runtime. Store overførsler gzip'es og SHA-256-verificeres.
+Runtimen omfatter `system.img`, Hybris-broerne,
 `eglplatform_x11.so`, Firefox-shims, den afgrænsede proxy, hjælpescripts og en
 minimal spilprofil. Launcher, skrivebordsikon, sudo-regel, aktuel `myinit.sh`
 og `geekbox-clock-sync` installeres samtidig.

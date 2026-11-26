@@ -1,8 +1,8 @@
 #!/bin/bash
 # 09: Bygger devuan/update_devuan.img — en update.img hvor Lubuntu-rootfs'en er
 # udskiftet med Devuan-rootfs'en (fra 01+06+07), parameteren med vores egen
-# (root=/dev/mmcblk0p6 + init=/root/myinit.sh) og DTB'ens uboot-logo-flag slået fra
-# (fixer sort skærm/manglende panel efter flash), klar til at flashe boksens eMMC
+# (root=/dev/mmcblk0p6 + init=/root/myinit.sh) og eventuelt en valgt DTB-patch,
+# klar til at flashe boksens eMMC
 # direkte fra PC'en i loader-tilstand:  upgrade_tool UF devuan/update_devuan.img
 # — derefter er alt klart; ingen DI -p, SD-kort eller dd-omvej nødvendig.
 #
@@ -17,10 +17,10 @@
 # Kræver at 01+06+07 er kørt. Kør: sudo devuan/09_make_emmc_img.sh
 set -euo pipefail
 # Hvilken DT-ændring bages ind i imagets to DTB-kopier? (se blokken længere nede)
-#   policy = rockchip,disp-policy 2 -> 0   (standard; kernen kalder selv load_screen)
+#   none   = ingen DTB-ændring (standard; kendt stabil boot-kæde)
+#   policy = rockchip,disp-policy 2 -> 0   EKSPERIMENTEL: hang ved g-logo 25/11-2026
 #   logo   = rockchip,uboot-logo-on 1 -> 0  ADVARSEL: boksen booter IKKE (målt 18/8-2026)
-#   none   = ingen DTB-ændring (som originalen)
-DTB_PATCH=${DTB_PATCH:-policy}
+DTB_PATCH=${DTB_PATCH:-none}
 PROJ=$(cd "$(dirname "$0")/.." && pwd)
 ROOTFS=$PROJ/devuan/rootfs
 ORIG=$PROJ/Geekbox_Lubuntu_V160309/Geekbox_Lubuntu_V160309/update.img
@@ -148,6 +148,31 @@ PYEOF
 install -D -m 644 "$PROJ/devuan/chrony-geekbox.sources" \
     "$ROOTFS/etc/chrony/sources.d/geekbox-fixed.sources"
 
+# Vendor-kernen har CONFIG_ANDROID_PARANOID_NETWORK. Både chronyd og
+# uprivilegerede programmer som Firefox skal kunne åbne IPv4-sockets.
+python3 - "$ROOTFS/etc/group" <<'PYEOF'
+import sys
+
+group_path = sys.argv[1]
+lines = open(group_path).read().splitlines()
+for index, line in enumerate(lines):
+    fields = line.split(":")
+    if len(fields) >= 4 and fields[0] == "inet":
+        members = [m for m in fields[3].split(",") if m]
+        if "kristian" not in members:
+            members.append("kristian")
+        fields[3] = ",".join(members)
+        lines[index] = ":".join(fields)
+        break
+else:
+    raise SystemExit("gruppen inet mangler i rootfs")
+open(group_path, "w").write("\n".join(lines) + "\n")
+PYEOF
+grep -q '^inet:.*kristian' "$ROOTFS/etc/group" || {
+    echo "FEJL: kunne ikke føje kristian til inet-gruppen"
+    exit 1
+}
+
 echo "== skrivebordsbaggrund: symlink til LXDE's tapet =="
 # pcmanfm's wallpaper peger på /etc/alternatives/desktop-background, som ejes af
 # desktop-base — en pakke vi ikke installerer. Uden linket er skrivebordet SORT, og et
@@ -262,6 +287,16 @@ else
     echo "   (firefox-esr er ikke i rootfs'en — springer over)"
 fi
 
+echo "== firefox: patch glxtest til 16-bit X =="
+GLXTEST=$ROOTFS/usr/lib/firefox-esr/glxtest
+if [ -f "$GLXTEST" ]; then
+    python3 "$PROJ/devuan/gpu/patch_glxtest.py" "$GLXTEST" \
+        --backup "$ROOTFS/root/glxtest.orig"
+    python3 "$PROJ/devuan/gpu/patch_glxtest.py" "$GLXTEST" --check
+else
+    echo "   (firefox-esr er ikke i rootfs'en — springer over)"
+fi
+
 echo "== syslog: filtrér 3.10's syscall-403-flod fra =="
 # 3.10's compat-lag logger et KOMPLET registerdump for HVERT kald til clock_gettime64
 # (armhf-syscall 403), som glibc 2.41 kalder konstant fra alle 32-bit processer.
@@ -291,6 +326,45 @@ EOF
 else
     echo "   (rsyslog er ikke i rootfs'en — springer over)"
 fi
+
+echo "== D-Bus: ret gruppen på den fælles launch-helper =="
+# D-Bus starter systemtjenester via en setuid-helper. Den skal kunne eksekveres
+# af messagebus-brugeren, ellers fejler alle aktiverede tjenester (PolicyKit,
+# wpasupplicant, NetworkManager-dispatchere) med "Permission denied".
+# Målt 25. nov 2026: helperen var root:_ssh (GID 105), mens messagebus er GID
+# 106. Direkte kørsel som root virkede, men D-Bus kunne ikke eksekvere den.
+DBUS_HELPER="$ROOTFS/usr/lib/dbus-1.0/dbus-daemon-launch-helper"
+if [ -e "$DBUS_HELPER" ]; then
+    MESSAGEBUS_GID=$(awk -F: '$1 == "messagebus" { print $3; exit }' \
+        "$ROOTFS/etc/group")
+    [ -n "$MESSAGEBUS_GID" ] || {
+        echo "FEJL: gruppen messagebus mangler i rootfs'en"
+        exit 1
+    }
+    chown 0:"$MESSAGEBUS_GID" "$DBUS_HELPER"
+    chmod 4754 "$DBUS_HELPER"
+    helper_meta=$(stat -c '%u:%g:%a' "$DBUS_HELPER")
+    [ "$helper_meta" = "0:$MESSAGEBUS_GID:4754" ] || {
+        echo "FEJL: D-Bus-helper har forkert metadata: $helper_meta"
+        exit 1
+    }
+    echo "   /usr/lib/dbus-1.0/dbus-daemon-launch-helper = root:messagebus 4754"
+else
+    echo "FEJL: D-Bus launch-helper mangler i rootfs'en"
+    exit 1
+fi
+
+echo "== /etc/hosts: lokal hostname uden DNS =="
+# sudo slår maskinnavnet op, og en død default-rute kan derfor gøre selv
+# `sudo ip route ...` umulig med "Midlertidig fejl i navneopslag".
+if ! grep -Eq '^[^#]*[[:space:]]geekbox([[:space:]]|$)' \
+    "$ROOTFS/etc/hosts"; then
+    echo "127.0.1.1 geekbox" >> "$ROOTFS/etc/hosts"
+fi
+grep -Eq '^[^#]*[[:space:]]geekbox([[:space:]]|$)' "$ROOTFS/etc/hosts" || {
+    echo "FEJL: kunne ikke tilføje geekbox til /etc/hosts"
+    exit 1
+}
 
 echo "== netværk: NetworkManager må styres uden root =="
 # Uden dette kan brugeren se wifi-netværk i nm-applet, men ikke tilslutte sig: polkit
@@ -486,7 +560,7 @@ for i in range(n):
 sys.exit(0 if ok else 1)
 PYEOF
 
-echo "== FÆRDIG: $OUT = original boot-kæde + Devuan-rootfs + eMMC-parameter + DTB uden uboot-logo =="
+echo "== FÆRDIG: $OUT = original boot-kæde + Devuan-rootfs + eMMC-parameter + DTB-patch: $DTB_PATCH =="
 echo
 echo "Flash boksen (den skal være i loader-tilstand, USB i OTG-porten):"
 echo "  sudo $PROJ/Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool uf $OUT"

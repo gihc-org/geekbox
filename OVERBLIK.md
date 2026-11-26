@@ -1,12 +1,32 @@
 # GeekBox (RK3368) + Linux + Subway Surfers WebGL — overblik
 
 > Oprettet 6. sep 2026 som samlet indgang til projektets mange elementer.
-> Læs først: [README.md](README.md) (formål/flash), seneste session
-> `docs/log/2026-11-08-stability.md` (8. nov, stabilitet og næste spor),
-> `docs/log/2026-11-07-firefox-fast-play.md` (7. nov, fast-play og lyd),
-> `docs/log/2026-11-05-firefox-fps.md` (5. nov, Firefox/FPS),
+> Læs først: [README.md](README.md) (formål/flash), den aktuelle handover i
+> `TODO.md`, `docs/log/2026-11-26-god-boks-wifi.md`,
+> `docs/log/2026-11-25-flash-naeste-boks.md`,
+> `docs/log/2026-11-08-stability.md` (stabilitet),
+> `docs/log/2026-11-07-firefox-fast-play.md` (fast-play og lyd),
+> `docs/log/2026-11-05-firefox-fps.md` (Firefox/FPS),
 > `docs/log/2026-08-27-cyan-scene-handover.md` (opgavebaggrund) og
 > `docs/log/2026-08-26-gralloc-lock-spor.md` (beslutningslog).
+
+### Status 26. nov 2026 (flash, GPU-runtime og WiFi)
+
+Den gode boks kører en WiFi-retry-kernel, har været gennem to kolde starter
+med `wlan0` på `192.168.0.188`, og Subway Surfers starter fra
+skrivebordsikonet. Kernelændringen hæver bcmdhd-timeouten fra 2 til 5
+sekunder og giver en ekstra retry-runde.
+
+Den nye boks er `192.168.0.189` over Ethernet. Clone3-kernen er flashet, men
+WebGL giver fortsat `WEBGL_EXHAUSTED_DRIVERS`, fordi den foreløbigt bruger
+`vendor_root`s 198 MB `system.img`. Kildens fulde 262 MB runtime og
+Hybris-biblioteker er cachet og hash-verificeret; den opdaterede offline
+provisioning er næste skridt.
+
+Efter et kabeludtræk blev en død `eth0`-defaultrute stående og blokerede
+WiFi-ruten. `myinit` har fået en link-watchdog, og `/etc/hosts` får en lokal
+`geekbox`-mapping. Den kørende boks' endelige rute/DNS-status skal
+verificeres i næste session.
 
 ### Status 17. sep 2026 (fps-sporet)
 

@@ -47,6 +47,23 @@ er de ORIGINALE — dvs. ingen DTB-ændring ved testen.
   eller `root=/dev/mmcblk1p1`), kernel stadig fra eMMC.
 - Flash af ny kernel: `upgrade_tool DI -b <ramfs>.img` (boot-partitionen, 32 MB).
   Originalen gemt i `extracted/Image/ramfs.img` → rollback = `DI -b` med originalen.
+
+### WiFi power-up-forsøg
+
+`build_kernel.sh` kan overskrive bcmdhd's meget korte SDIO-vindue:
+
+```bash
+WIFI_POWERUP_MAX_RETRY=1 WIFI_POWERUP_WAIT_MS=5000 \
+WIFI_TURNON_DELAY_MS=500 WIFI_TURNOFF_DELAY_MS=200 \
+CONFIG_SRC=out/test.config bash devuan/gpu/kernelbuild/build_kernel.sh wifi-retry
+```
+
+Dette ændrer kun bcmdhd-timing, ikke PVR-/modulkonfigurationen. Pak altid den
+nye `Image` med `package_bootimg.py`, og flash kun bootpartitionen med `DI -b`.
+
+Testet 26. nov 2026 på den kendte boks: WiFi-retry-kernen bootede med
+`Register interface [wlan0]` og `Firmware up`; WiFi-SSH virkede på
+`192.168.0.188`.
 - MiniLoader understøtter også fuld SD-boot (ID-block @ sector 64, FW @ 8192) —
   eksperiment (ufarligt, kun SD-skrivning), hvis vi vil undgå eMMC-flash.
 

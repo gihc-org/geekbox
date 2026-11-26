@@ -124,20 +124,55 @@ if [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ]; then
             # rcS/ifupdown kan senere få en rigtig DHCP-lease. Fjern den
             # statiske nødadresse og metric-100-ruten, når den er aktiv.
             i=0
-            while [ "$i" -lt 120 ]; do
+            echo "nødfallback: venter på en DHCP-adresse på 192.168.0.x"
+            while [ "$i" -lt 450 ]; do
                 if ip -4 addr show eth0 2>/dev/null \
                     | grep -q 'inet 192\.168\.0\.'; then
+                    echo "nødfallback: DHCP-adresse fundet, rydder op"
                     ip route del default via 192.168.1.254 metric 100 \
                         2>/dev/null || true
                     ip addr del 192.168.1.50/24 dev eth0 2>/dev/null || true
+                    echo "nødfallback: oprydning gennemført"
                     break
                 fi
                 i=$((i + 1))
                 sleep 2
             done
+            [ "$i" -lt 450 ] || echo "nødfallback: oprydning timede ud"
         ) >/root/network-fallback-cleanup.log 2>&1 &
     fi
 fi
+
+# eth0 er bevidst unmanaged i NetworkManager. Hvis kablet trækkes ud efter
+# DHCP, kan kernen beholde både adressen og en default-rute på det nu
+# carrierløse interface; den vinder over wlan0's metric-600-rute og dræber
+# al internettrafik. Hold derfor eth0 synkroniseret med det fysiske link.
+(
+    while :; do
+        carrier=$(cat /sys/class/net/eth0/carrier 2>/dev/null || echo 0)
+        if [ "$carrier" = "1" ]; then
+            if ! ip -4 addr show eth0 2>/dev/null | grep -q 'inet '; then
+                echo "$(date '+%F %T') eth0 link up; DHCP"
+                timeout 15 dhclient -1 eth0 2>&1 || true
+            fi
+        else
+            if ip route show default dev eth0 2>/dev/null | grep -q .; then
+                echo "$(date '+%F %T') eth0 uden carrier; fjerner default-rute"
+                ip route flush default dev eth0 2>/dev/null || true
+            fi
+            if ip -4 addr show eth0 2>/dev/null | grep -q 'inet '; then
+                echo "$(date '+%F %T') eth0 uden carrier; fjerner adresse"
+                ip -4 addr flush dev eth0 2>/dev/null || true
+            fi
+            if [ -f /run/dhclient.eth0.pid ]; then
+                kill "$(cat /run/dhclient.eth0.pid 2>/dev/null)" \
+                    2>/dev/null || true
+            fi
+        fi
+        sleep 2
+    done
+) >/root/network-link-watch.log 2>&1 &
+
 # DNS (boksen har ingen RTC — ved statisk fallback skal nameserver sættes her)
 # Vælg den default-route der IKKE er fallback'en (metric 100), hvis den findes.
 DNSGW=$(ip route | awk '/^default via/ && !/metric 100/ {print $3; exit}')

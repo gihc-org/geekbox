@@ -35,7 +35,6 @@ die() {
 [ "$(id -u)" -eq 0 ] || die "skal køres som root"
 [ "$(id -u "$PROFILE_USER")" -eq 1000 ] \
     || die "brugeren $PROFILE_USER skal have uid 1000"
-command -v xdpyinfo >/dev/null 2>&1 || die "xdpyinfo mangler"
 command -v mountpoint >/dev/null 2>&1 || die "mountpoint mangler"
 command -v flock >/dev/null 2>&1 || die "flock mangler"
 
@@ -55,12 +54,19 @@ if pgrep -x firefox-esr >/dev/null 2>&1; then
     sleep 3
     exit 0
 fi
+# En efterladt glxtest-proces kan holde Firefox-binæren åben og give ETXTBSY,
+# når patchen skal opdateres mellem kørsler.
+pkill -x glxtest 2>/dev/null || true
+
+x_ready() {
+    [ -S /tmp/.X11-unix/X0 ] && pgrep -x Xorg >/dev/null 2>&1
+}
 
 for _ in $(seq 1 30); do
-    DISPLAY=:0 xdpyinfo >/dev/null 2>&1 && break
+    x_ready && break
     sleep 1
 done
-DISPLAY=:0 xdpyinfo >/dev/null 2>&1 || die "X svarer ikke på DISPLAY=:0"
+x_ready || die "X svarer ikke på DISPLAY=:0"
 
 for _ in $(seq 1 30); do
     getent hosts poki.com >/dev/null 2>&1 && break
@@ -127,6 +133,40 @@ mountpoint -q "$ANDROID_EGL" \
     || mount --bind "$ANDROID_PATCHED" "$ANDROID_EGL"
 mountpoint -q "$ANDROID_EGL" \
     || die "kunne ikke bind-mounte $ANDROID_PATCHED"
+
+say "patcher IMGegl minor-version (ES 3.2 -> 3.1)"
+IMGEGL=/system/vendor/lib/libIMGegl.so
+IMGEGL_ORIG=/root/libIMGegl.orig
+IMGEGL_PATCHED=/root/egl_patch/libIMGegl.so
+IMGEGL_OFFSET=37268
+IMGEGL_ORIG_BYTES=00f22c82
+IMGEGL_PATCH_BYTES=00bf00bf
+mkdir -p "$(dirname "$IMGEGL_PATCHED")"
+if mountpoint -q "$IMGEGL"; then
+    now=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL" |
+        tr -d ' \n')
+    [ "$now" = "$IMGEGL_PATCH_BYTES" ] \
+        || die "$IMGEGL er mountet, men har uventede bytes: $now"
+else
+    if [ ! -f "$IMGEGL_ORIG" ]; then
+        cp -a "$IMGEGL" "$IMGEGL_ORIG"
+    fi
+    orig=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL_ORIG" |
+        tr -d ' \n')
+    [ "$orig" = "$IMGEGL_ORIG_BYTES" ] \
+        || die "uventet IMGegl-original ved offset $IMGEGL_OFFSET: $orig"
+    cp -a "$IMGEGL_ORIG" "$IMGEGL_PATCHED"
+    printf '\x00\xbf\x00\xbf' |
+        dd of="$IMGEGL_PATCHED" bs=1 seek="$IMGEGL_OFFSET" \
+            count=4 conv=notrunc status=none
+    now=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL_PATCHED" |
+        tr -d ' \n')
+    [ "$now" = "$IMGEGL_PATCH_BYTES" ] \
+        || die "IMGegl-patch gav uventede bytes: $now"
+    mount --bind "$IMGEGL_PATCHED" "$IMGEGL"
+fi
+mountpoint -q "$IMGEGL" \
+    || die "kunne ikke bind-mounte $IMGEGL_PATCHED"
 
 say "sikrer aktiv X-VT"
 XVT=$(pgrep -ax Xorg | grep -o 'vt[0-9]*' | head -1 || true)

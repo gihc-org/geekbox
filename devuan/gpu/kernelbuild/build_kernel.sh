@@ -8,6 +8,8 @@
 #   SRC_COMMIT=<hash> bash .../build_kernel.sh baseline    # byg fra et bestemt commit
 #   CONFIG_SRC=<fil> bash .../build_kernel.sh baseline     # brug en anden defconfig
 #   CONFIG_DISABLE="A B C" bash .../build_kernel.sh baseline  # slå symboler fra
+#   WIFI_POWERUP_MAX_RETRY=1 WIFI_POWERUP_WAIT_MS=5000 \
+#     bash .../build_kernel.sh wifi-retry   # længere SDIO-power-up
 #
 # Output: devuan/gpu/kernelbuild/out/<mode>/Image + ramfs-<mode>.img (+ config)
 #
@@ -20,11 +22,14 @@ set -euo pipefail
 
 MODE=${1:?brug: $0 baseline|test}
 PROJ=$(cd "$(dirname "$0")/../../.." && pwd)
-SRC=${SRC:-/tmp/lollipop_kernel}
+DEFAULT_SRC=/tmp/lollipop_kernel
+[ -d "$PROJ/lollipop_kernel_src" ] && DEFAULT_SRC="$PROJ/lollipop_kernel_src"
+SRC=${SRC:-$DEFAULT_SRC}
 SRC_COMMIT=${SRC_COMMIT:-HEAD}
 BUILD=${BUILD_DIR:-/tmp/kb_${MODE}}
 OUT="$PROJ/devuan/gpu/kernelbuild/out/$MODE"
 KBCC=${KBCC:-/tmp/kbcc}
+JOBS=${JOBS:-8}
 
 [ -x "$KBCC/aarch64-linux-gnu-gcc" ] || { echo "FEJL: mangler $KBCC/aarch64-linux-gnu-gcc"; exit 1; }
 
@@ -79,6 +84,18 @@ if [ -f "$BUILD/scripts/dtc/dtc-lexer.lex.c" ]; then
     touch "$BUILD/scripts/dtc/dtc-lexer.lex.c"
 fi
 
+WIFI_POWERUP_MAX_RETRY=${WIFI_POWERUP_MAX_RETRY:-0}
+WIFI_POWERUP_WAIT_MS=${WIFI_POWERUP_WAIT_MS:-2000}
+WIFI_TURNON_DELAY_MS=${WIFI_TURNON_DELAY_MS:-200}
+WIFI_TURNOFF_DELAY_MS=${WIFI_TURNOFF_DELAY_MS:-0}
+DHD_H="$BUILD/drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd/dhd.h"
+sed -i "s|^#define POWERUP_MAX_RETRY.*|#define POWERUP_MAX_RETRY ${WIFI_POWERUP_MAX_RETRY} /* retries */|" "$DHD_H"
+sed -i "s|^#define POWERUP_WAIT_MS.*|#define POWERUP_WAIT_MS ${WIFI_POWERUP_WAIT_MS} /* ms */|" "$DHD_H"
+sed -i "s|^#define DEFAULT_WIFI_TURNON_DELAY.*|#define DEFAULT_WIFI_TURNON_DELAY ${WIFI_TURNON_DELAY_MS}|" "$DHD_H"
+sed -i "s|^#define DEFAULT_WIFI_TURNOFF_DELAY.*|#define DEFAULT_WIFI_TURNOFF_DELAY ${WIFI_TURNOFF_DELAY_MS}|" "$DHD_H"
+echo "== WiFi power-up: retry=$WIFI_POWERUP_MAX_RETRY wait=${WIFI_POWERUP_WAIT_MS}ms turnon=${WIFI_TURNON_DELAY_MS}ms turnoff=${WIFI_TURNOFF_DELAY_MS}ms =="
+grep -E '^#define (POWERUP_MAX_RETRY|POWERUP_WAIT_MS|DEFAULT_WIFI_TURNON_DELAY|DEFAULT_WIFI_TURNOFF_DELAY)' "$DHD_H"
+
 echo "== config ($MODE) =="
 cd "$BUILD"
 export PATH="$KBCC:$PATH"
@@ -110,8 +127,8 @@ if [ -n "${CONFIG_ENABLE:-}" ]; then
 fi
 cp .config "$OUT.config" 2>/dev/null || { mkdir -p "$OUT"; cp .config "$OUT.config"; }
 
-echo "== byg Image (gcc-9, -j8) =="
-make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j8 Image 2>&1 | tail -5
+echo "== byg Image (gcc-9, -j$JOBS) =="
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOBS" Image 2>&1 | tail -20
 
 mkdir -p "$OUT"
 cp arch/arm64/boot/Image "$OUT/Image"

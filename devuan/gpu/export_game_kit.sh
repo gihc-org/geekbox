@@ -30,6 +30,8 @@ PATHS=(
     opt/hybris/libEGL.so.1.0.0
     usr/local/lib/firefox-webgl
     usr/local/lib/libhybris/eglplatform_x11.so
+    usr/lib/firefox-esr/glxtest
+    root/glxtest.orig
     root/start_game_all.sh
     root/play_fast_game.sh
     root/start_cyan_probe.sh

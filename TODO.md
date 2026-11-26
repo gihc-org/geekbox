@@ -472,8 +472,110 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   original libGLESv2.
 - [ ] **Sorte Firefox-chrome (26. aug aften, løst med software-layers):** med
   `layers.acceleration.disabled=true` vises chrome + side normalt (bekræftet).
+- **25. nov 2026: Første flash af næste boks stoppede ved g-logo.** Boksen
+  nåede ikke netværk/dropbear. Imaget var bygget med `DTB_PATCH=policy`
+  (`disp-policy=0`). Varianten er nu dokumenteret som ikke sikker på hardware.
+  Rollback med `DTB_PATCH=none` booter til skrivebordet på `192.168.0.189`.
+  En PolicyKit-fejl skyldtes forkert gruppe på D-Bus' launch-helper; den er
+  rettet i drift, i `09` og i provisioning. Tid/NTP, MAC, disk, swap og
+  brugergrupper er verificeret. Offline provisioning via laptop-cache er
+  gennemført på `192.168.0.189`, og spilstart nåede GPU bring-up. Det
+  afslørede, at base-imaget har vendor-kernel #168, mens 1.5-GPU-modulet
+  kræver clone3-kernen. Clone3-kernen er nu flashet. WebGL-fejlen skyldes
+  ikke kun `glxtest`: selv kildens verificerede glxtest og IMGegl-minor2-patch
+  giver `WEBGL_EXHAUSTED_DRIVERS`. Næste skridt er at sammenligne den fulde
+  GPU-runtime. Forskellen er fundet: kildens `system.img` er 262 MB mod
+  `vendor_root`-imaget på 198 MB. Kilde-imaget og Hybris-bibliotekerne er nu
+  cachet og hash-verificeret; næste skridt er at installere dem på den nye
+  boks. Detaljer:
+  `docs/log/2026-11-25-flash-naeste-boks.md`.
+- **25. nov 2026: WiFi på den kendte boks fejlede intermittent ved boot
+  (historisk; løst 26. nov).**
+  `bcmdhd` tænder AP6354, men SDIO `CMD52` på `mmc2` timer ud, hvorefter
+  driveren opgiver uden retry. Samme kernel har tidligere bootet med
+  `Register interface [wlan0]` og `Firmware up`. Kold start 26. nov gav
+  fortsat timeout. Driveren er bygget med `POWERUP_MAX_RETRY=0` og kun
+  2000 ms ventetid. En retry-kernel løste problemet 26. nov. Det var separat
+  fra GPU-provisioneringen.
+- [x] **26. nov 2026: WiFi-retry-kernel på den gode boks.**
+  Brugeren har tidligere løst lignende problemer ved at gå fra 5 V/2 A til
+  5 V/2,4 A, men vurderer ikke længere, at den nuværende 2,4 A-forsyning er
+  årsagen. WiFi-retry-kernen er flashet via `DI -b` og virker over to kolde
+  starter: `wlan0` fik `192.168.0.188`, og Subway Surfers nåede
+  `FAST-PLAY KLAR: 960x540` fra skrivebordsikonet. Den gode boks er dermed
+  klar som kilde. Detaljer:
+  `docs/log/2026-11-26-god-boks-wifi.md`.
+- [ ] **26. nov 2026: Død eth0-defaultrute efter kabeludtræk.** Efter
+  Ethernet blev flyttet, stod `eth0` som `DOWN/NO-CARRIER` med gammel IP og
+  metric-0-defaultrute, så WiFi-ruten med metric 600 ikke blev brugt.
+  Rutesletning svarede `No such process`, så ruten var allerede væk; den
+  endelige internet-/DNS-status på den kørende boks er ikke verificeret.
+  `myinit` har fået en link-watchdog, og `09` tilføjer
+  `127.0.1.1 geekbox` til `/etc/hosts`.
+- **God start i en ny session (fuld GPU-runtime og WiFi-robusthed, 26. nov
+  2026) — NUVÆRENDE:**
+  *"Læs `docs/log/2026-11-26-god-boks-wifi.md` (HELE notatet),
+  `docs/log/2026-11-25-flash-naeste-boks.md` (HELE notatet),
+  `docs/faeller.md` fælde 71-74 og
+  `devuan/gpu/kernelbuild/README.md` om `wifi-retry`. Branch er
+  `firefox-fps-tuning`. Arbejdstræet er **uncommitted** med mange ændringer;
+  læs `git diff` og nulstil eller overskriv intet.
+
+  STATUS 26. nov 2026 ~03:10: Den gode/ældste boks kører den nye WiFi-retry
+  kernel (`3.10.0 #1 ... Wed Nov 25 23:50:15 UTC 2026`) og har været gennem
+  to kolde starter med `Register interface [wlan0]` og `Firmware up`.
+  Subway Surfers startede fra skrivebordsikonet og nåede `FAST-PLAY KLAR:
+  960x540`. Efter Ethernet blev flyttet til den nye boks, blev den gamle
+  `eth0`-lease og metric-0-defaultrute hængende på den nu carrierløse
+  `eth0`; DNS svigtede. En manuel rutesletning gav `No such process`, så
+  ruten var allerede væk, men internet/rute/DNS blev ikke endeligt
+  verificeret før sessionsstop. `myinit.sh` har fået en eth0-link-watchdog,
+  og `09` tilføjer `127.0.1.1 geekbox` til `/etc/hosts`; disse rettelser er
+  endnu ikke testet på hardware.
+
+  Den nye boks er `192.168.0.189` over Ethernet. Den booter til desktop,
+  `/system` monteres, clone3-kernen er flashet, GPU-modulet kan loades,
+  `kristian` er i `inet`, og `glxtest`/IMGegl er patchet. Men WebGL gav
+  stadig `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`, fordi boksen fik
+  `vendor_root`s 198 MB `system.img`. Kildens fulde 262 MB runtime er nu
+  cachet lokalt:
+  `devuan/gpu/source-cache/system.img` (SHA-256 `d113fa00...`),
+  `system.img.gz` (`5a062ae6...`),
+  `gpu-libs.tar.gz` (`314218e6...`),
+  kildens patchede `glxtest` (`a998ccd5...`) og de tre ARM-binærer.
+  `gpu_setup.sh` foretrækker nu denne cache og SHA-256-verificerer store
+  filer.
+
+  FØRSTE OPGAVE: verificér den gode boks' aktuelle netværk med `ip route`,
+  `ip -4 addr show eth0`, `cat /etc/resolv.conf`, `ping -c1 1.1.1.1` og
+  `ping -c1 gnu.org`. Hvis `192.168.0.152` stadig står på `eth0`, fjern
+  adressen med `sudo -h 127.0.0.1 ip addr flush dev eth0`. `-h
+  127.0.0.1` er nødvendig, når hostname-DNS er brudt.
+
+  NÆSTE HOVEDOPGAVE: kør
+  `bash devuan/gpu/provision_game_box.sh 192.168.0.189` **uden kilde-IP**;
+  laptoppen bruger den eksisterende cache. Scriptet unmount'er `/system`,
+  overfører/udpakker/verificerer 262 MB-imaget og installerer kildens
+  GPU-biblioteker. Strømcykl derefter boksen. Verificér:
+  `findmnt /system`, SHA-256 af boksens
+  `/usr/local/share/libhybris/system.img`, GPU-modul, `glxtest`-patch,
+  hash af `eglplatform_x11.so`, og start spillet via skrivebordsikonet.
+  ACCEPTTEST: `GETCONTEXT ... type=webgl result=OK`,
+  `FAST-PLAY KLAR: 960x540`, synligt spil, lyd og input. Hvis WebGL stadig
+  fejler, sammenlign resterende runtime-filer mod kilden; FPS-tuning er
+  fortsat ikke næste skridt.
+
+  Når den nye boks virker: integrér clone3-/WiFi-retry-kernen i
+  base-image-flowet, så et nyt `UF` ikke efterlader vendor-kernel #168.
+  Genkør `sudo devuan/extra_packages.sh` (x11-utils er tilføjet), byg `09`
+  og gentag flash/accepttest. `DTB_PATCH=none` er nu standard. FÆLDER:
+  direkte 262 MB `scp` kan give korrupt data med samme størrelse — brug
+  gzip + hash; `system.img` må ikke overskrives mens `/system` er monteret;
+  D-Bus-helper skal være `4754 root:messagebus`; `kristian` skal have inet;
+  brug ikke `pkill -f firefox`; source-cache er 366 MB uversioneret data og
+  må ikke `git add`-es ukritisk."*
 - **God start i en ny session (flash og spillbar boks 2, 18. nov 2026
-  ~21:24) — NUVÆRENDE:**
+  ~21:24) — TIDLIGERE:**
   *"Læs `docs/log/2026-11-18-dokumentationsrevision.md` først, derefter
   `docs/log/2026-11-16-boot-stability.md` (hele notatet), den nyeste
   del af `docs/log/2026-11-16-launcher.md` og

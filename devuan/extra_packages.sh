@@ -20,6 +20,7 @@ EXTRA_PACKAGES=(
     console-setup   # dansk tastatur på konsollen (tty1-6); /etc/default/keyboard (dk) dækker kun X
     chrony          # NTP — boksen har ingen RTC-batteri; uret starter i 2013 ved hver boot uden denne
     sudo            # 07 lægger kristian i sudo-GRUPPEN, men pakken var aldrig installeret ("sudo: kommandoen ikke fundet")
+    x11-utils       # xwininfo/xdpyinfo bruges af fast-play og vinduesdiagnostik
     network-manager       # wifi grafisk: nm-applet i LXDE-bakken, og nmtui over ssh.
     network-manager-gnome # 16 MiB for begge inkl. 16 afhængigheder — billigt.
                           # 09 sørger for netdev-gruppen + polkit-reglen, som er det der

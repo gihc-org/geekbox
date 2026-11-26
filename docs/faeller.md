@@ -1380,6 +1380,87 @@ nok at sætte `_chrony` som supplerende medlem af `inet`, fordi chronyd rydder
 supplerende grupper under privilege-drop. `_chrony` skal have **primær GID
 3003**. Numeriske NTP-servere omgår samtidig en DNS-race tidligt i boot.
 
+### Fælde 71: D-Bus kan ikke starte systemtjenester efter forkert helper-gruppe
+Målt 25. nov 2026 på en nyflashet boks. Skrivebordet startede, men viste:
+
+```text
+Error initializing authority: Error calling StartServiceByName for
+org.freedesktop.PolicyKit1: Failed to execute program
+org.freedesktop.PolicyKit1: Permission denied
+```
+
+`polkitd` kunne køres direkte som root, og bibliotekerne var intakte. Den
+fælles D-Bus-helper havde derimod:
+
+```text
+-rwsr-xr-- 4754 root:_ssh /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+```
+
+`_ssh` er GID 105, men D-Bus kører som `messagebus` med GID 106. Da helperens
+gruppebit kun var læs/eksekver for GID 105, kunne D-Bus ikke eksekvere den.
+Samme fejl ramte `PolicyKit1`, `fi.w1.wpa_supplicant1` og
+`org.freedesktop.nm_dispatcher`.
+
+**Fix:**
+
+```bash
+chown root:messagebus /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+chmod 4754 /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+```
+
+Efterfølgende skal filen vise `4754 root:messagebus`. `09` og
+`provision_game_box.sh` håndhæver dette. En direkte kørsel som root beviser
+ikke, at D-Bus kan aktivere tjenesten.
+
+### Fælde 72: død eth0-rute blokerer WiFi efter kabeludtræk
+Målt 26. nov 2026. Ethernet-kablet blev flyttet fra en kørende boks til en
+anden. `eth0` stod derefter som `DOWN`/`NO-CARRIER`, men beholdt både
+`192.168.0.152` og en metric-0-default-rute. `wlan0` havde en fungerende
+default-rute med `metric 600`, men den blev ikke valgt:
+
+```text
+default via 192.168.0.1 dev eth0
+default via 192.168.0.1 dev wlan0 ... metric 600
+```
+
+Symptomet var `Midlertidig fejl i navneopslag`. Selv `sudo` stoppede, fordi
+det skulle slå maskinnavnet `geekbox` op. `sudo -h 127.0.0.1 ...` kan bruges
+som nødomgåelse.
+
+`myinit.sh` holder nu eth0 synkroniseret med carrier: adresse og default-rute
+fjernes ved kabeltab, og DHCP startes igen ved kabelretur. `09` tilføjer
+også `127.0.1.1 geekbox` til `/etc/hosts`.
+
+### Fælde 73: bcmdhd giver op efter ét SDIO-power-up-forsøg
+Målt 26. nov 2026. AP6354 blev tændt, men `mmc2` svarede ikke på `CMD52`
+(`ETIMEDOUT`, `-110`). `bcmdhd` havde:
+
+```c
+#define POWERUP_MAX_RETRY 0
+#define POWERUP_WAIT_MS 2000
+```
+
+Efter to sekunder blev driveren afregistreret for resten af booten. Samme
+kernel havde tidligere bootet med `Register interface [wlan0]` og
+`Firmware up`, så fejlen var intermittent SDIO-init.
+
+En testkernel med `POWERUP_MAX_RETRY=1`, `POWERUP_WAIT_MS=5000`,
+`WIFI_TURNON_DELAY=500` og `WIFI_TURNOFF_DELAY=200` virkede over to kolde
+starter og blev testflashet med `DI -b`. Bygge- og flashdetaljer:
+`docs/log/2026-11-26-god-boks-wifi.md`.
+
+### Fælde 74: game-kittet er ikke hele den kørende GPU-runtime
+Målt 25. nov 2026. Et 6,2 MB game-kit med Firefox-profil, proxy og scripts
+var ikke tilstrækkeligt. Den kendte boks' patchede `system.img` var 262 MB
+hvor `vendor_root` havde 198 MB, og kildens patchede `glxtest` var ikke i
+kittet. En ny boks fik derfor `WEBGL_EXHAUSTED_DRIVERS`, selv efter at
+proxy, bind-api og IMGegl-minor var rettet.
+
+Brug kildens komplette `system.img` og GPU-biblioteker, og sammenlign SHA-256
+før installation. `gpu_setup.sh` foretrækker nu `source-cache`, men store
+filer skal overføres komprimeret og hash-verificeres, fordi en direkte
+262 MB `scp` blev korrupt med samme størrelse.
+
 ---
 
 ## 5. Fejlfinding: de fem første kommandoer

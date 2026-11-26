@@ -5,14 +5,16 @@
 # SSH virker som root.
 #
 # Brug:
-#   bash devuan/gpu/provision_game_box.sh <ny-ip> <kilde-ip>
+#   bash devuan/gpu/provision_game_box.sh <ny-ip> [kilde-ip]
 #
 # Kør scriptet fra laptoppen. system.img og vendor-broerne tages fra
-# vendor_root; resten eksporteres fra den kendte gode boks.
+# vendor_root. Hvis kilde-IP er angivet, eksporteres game-runtime først fra
+# den kendte gode boks. Uden kilde-IP bruges den eksisterende game-kit og
+# source-cache, så kun den nye boks skal være på netværket.
 set -euo pipefail
 
-TARGET=${1:?brug: provision_game_box.sh <ny-ip> <kilde-ip>}
-SOURCE=${2:?brug: provision_game_box.sh <ny-ip> <kilde-ip>}
+TARGET=${1:?brug: provision_game_box.sh <ny-ip> [kilde-ip]}
+SOURCE=${2:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 KEY=${SSHKEY:-$HOME/.ssh/geekbox_key}
@@ -23,13 +25,28 @@ SCP_OPTS=(-F /dev/null -i "$KEY" -o StrictHostKeyChecking=no
           -o UserKnownHostsFile=/dev/null)
 
 ssh "${SSH_OPTS[@]}" "root@$TARGET" 'test "$(id -u)" = 0'
-ssh "${SSH_OPTS[@]}" "root@$SOURCE" 'test "$(id -u)" = 0'
+if [ -n "$SOURCE" ]; then
+    ssh "${SSH_OPTS[@]}" "root@$SOURCE" 'test "$(id -u)" = 0'
+fi
 
 echo "== 1/6: GPU-system.img og vendor-broer =="
-bash "$HERE/gpu_setup.sh" "$TARGET" "$SOURCE"
+if [ -n "$SOURCE" ]; then
+    bash "$HERE/gpu_setup.sh" "$TARGET" "$SOURCE"
+else
+    bash "$HERE/gpu_setup.sh" "$TARGET"
+fi
 
-echo "== 2/6: eksportér game-runtime fra $SOURCE =="
-bash "$HERE/export_game_kit.sh" "$SOURCE" "$KIT"
+echo "== 2/6: brug game-runtime =="
+if [ -n "$SOURCE" ]; then
+    bash "$HERE/export_game_kit.sh" "$SOURCE" "$KIT"
+else
+    test -f "$KIT/game-runtime.tar.gz" || {
+        echo "FEJL: $KIT/game-runtime.tar.gz mangler; angiv en kilde-IP" >&2
+        exit 1
+    }
+    gzip -t "$KIT/game-runtime.tar.gz"
+    echo "   bruger lokal game-kit fra $KIT"
+fi
 
 echo "== 3/6: installér game-runtime på $TARGET =="
 scp "${SCP_OPTS[@]}" "$KIT/game-runtime.tar.gz" \
@@ -38,21 +55,28 @@ ssh "${SSH_OPTS[@]}" "root@$TARGET" \
     'tar --overwrite -xzf /tmp/game-runtime.tar.gz -C / && rm -f /tmp/game-runtime.tar.gz'
 
 echo "== 4/6: installér fælles launcher og ikon =="
-BOXIP=$TARGET bash "$HERE/install_local_launcher.sh"
+BOXIP=$TARGET bash "$HERE/eglplatform_x11/install_local_launcher.sh"
 
 echo "== 5/6: installer aktuel myinit og tidsfix =="
 ssh "${SSH_OPTS[@]}" "root@$TARGET" 'mkdir -p /usr/local/sbin'
-scp "${SCP_OPTS[@]}" "$REPO/devuan/myinit.sh" "$TARGET:/root/myinit.sh"
+scp "${SCP_OPTS[@]}" "$REPO/devuan/myinit.sh" \
+    "root@$TARGET:/root/myinit.sh"
 scp "${SCP_OPTS[@]}" "$REPO/devuan/clock_sync.sh" \
-    "$TARGET:/usr/local/sbin/geekbox-clock-sync"
+    "root@$TARGET:/usr/local/sbin/geekbox-clock-sync"
 scp "${SCP_OPTS[@]}" "$REPO/devuan/chrony-geekbox.sources" \
-    "$TARGET:/etc/chrony/sources.d/geekbox-fixed.sources"
+    "root@$TARGET:/etc/chrony/sources.d/geekbox-fixed.sources"
+scp "${SCP_OPTS[@]}" "$REPO/devuan/gpu/patch_glxtest.py" \
+    "root@$TARGET:/root/patch_glxtest.py"
 
 ssh "${SSH_OPTS[@]}" "root@$TARGET" '
 set -e
 chmod 755 /root/myinit.sh /usr/local/sbin/geekbox-clock-sync
+python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest \
+    --backup /root/glxtest.orig
+python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest --check
 getent group inet >/dev/null || groupadd -g 3003 inet
 usermod -g inet _chrony
+usermod -aG inet kristian
 service chrony restart
 geekbox-clock-sync sync || true
 chown -R kristian:kristian /home/kristian/ffprof
@@ -60,6 +84,12 @@ chmod 755 /root/start_game_all.sh /root/play_fast_game.sh \
     /root/start_cyan_probe.sh /root/ensure_audio.sh /root/kill_firefox.sh \
     /root/kill_bidi.sh /root/x_resize /root/gpu_up.sh
 chmod 755 /usr/local/lib/libhybris/eglplatform_x11.so
+messagebus_gid=$(getent group messagebus | cut -d: -f3)
+test -n "$messagebus_gid"
+chown root:messagebus /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+chmod 4754 /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+test "$(stat -c "%u:%g:%a" /usr/lib/dbus-1.0/dbus-daemon-launch-helper)" = \
+    "0:$messagebus_gid:4754"
 visudo -cf /etc/sudoers.d/geekbox-game >/dev/null
 flock -n /run/lock/geekbox-subway-surfers.lock true
 '
@@ -75,6 +105,19 @@ test -f /usr/local/lib/libhybris/eglplatform_x11.so
 test -f /usr/local/lib/firefox-webgl/system_shim.so
 test -f /home/kristian/ffprof/user.js
 test "$(id -g _chrony)" = 3003
+id kristian | grep -q "(inet)"
+python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest --check
+messagebus_gid=$(getent group messagebus | cut -d: -f3)
+test "$(stat -c "%u:%g:%a" /usr/lib/dbus-1.0/dbus-daemon-launch-helper)" = \
+    "0:$messagebus_gid:4754"
+if ! lsmod | grep -q "^pvrsrvkm"; then
+    if ! insmod /root/pvrsrvkm_leddaz.ko; then
+        echo "FEJL: GPU-modulet kan ikke loades på denne kernel." >&2
+        echo "Flash devuan/gpu/kernelbuild/out/clone3fix/ramfs-clone3fix.img" >&2
+        echo "med upgrade_tool DI -b, og kør derefter provisioning igen." >&2
+        exit 1
+    fi
+fi
 echo "runtime installeret"
 '
 
@@ -92,3 +135,4 @@ Næste skridt:
 Diagnostik på den nye boks:
   /tmp/geekbox-start-game.log
   /root/clock-sync.log
+EOF

@@ -26,15 +26,9 @@ box --put "$TXTS/sudoers-geekbox-game" /tmp/geekbox-game.sudoers
 
 box "
 set -e
-install -m 0755 /root/start_game_all.sh /root/start_game_all.sh
-install -m 0755 /root/ensure_audio.sh /root/ensure_audio.sh
-install -m 0755 /usr/local/bin/subway-surfers \
-    /usr/local/bin/subway-surfers
-install -m 0755 /usr/local/bin/subway-surfers-terminal \
-    /usr/local/bin/subway-surfers-terminal
-install -m 0644 /usr/share/applications/subway-surfers.desktop \
-    /usr/share/applications/subway-surfers.desktop
-install -m 0755 /home/kristian/Desktop/subway-surfers.desktop \
+chmod 0755 /root/start_game_all.sh /root/ensure_audio.sh \
+    /usr/local/bin/subway-surfers /usr/local/bin/subway-surfers-terminal
+chmod 0644 /usr/share/applications/subway-surfers.desktop \
     /home/kristian/Desktop/subway-surfers.desktop
 chown kristian:kristian /home/kristian/Desktop/subway-surfers.desktop
 visudo -cf /tmp/geekbox-game.sudoers >/dev/null

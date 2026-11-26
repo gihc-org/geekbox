@@ -35,11 +35,29 @@ echo "(Update-knappen giver loader-tilstand, ikke ægte Mask ROM — det er nok 
 echo
 # Rockchip-enheder melder sig med vendor-id 2207. Vi tjekker FØR flashningen, så en
 # manglende loader-tilstand ikke først opdages når værktøjet hænger på "Loading firmware".
+find_rockchip_usb() {
+    if command -v lsusb >/dev/null 2>&1; then
+        lsusb 2>/dev/null | grep -i "2207:" || true
+        return 0
+    fi
+
+    # lsusb er ikke installeret på alle værter. Sysfs har samme oplysninger.
+    local dev vendor product
+    for dev in /sys/bus/usb/devices/*; do
+        [ -r "$dev/idVendor" ] || continue
+        vendor=$(cat "$dev/idVendor")
+        [ "$vendor" = "2207" ] || continue
+        product=$(cat "$dev/idProduct" 2>/dev/null || echo "????")
+        printf '  %s  2207:%s\n' "$(basename "$dev")" "$product"
+    done
+}
+
 while true; do
     read -r -p "Tryk ENTER når boksen er i loader-tilstand (Ctrl+C for at afbryde) " _
-    if lsusb 2>/dev/null | grep -qi "2207:"; then
+    USB_INFO=$(find_rockchip_usb)
+    if [ -n "$USB_INFO" ]; then
         echo "   Rockchip-enhed fundet på USB:"
-        lsusb | grep -i "2207:" | sed "s/^/     /"
+        printf '%s\n' "$USB_INFO" | sed "s/^/     /"
         break
     fi
     echo "   INGEN Rockchip-enhed på USB (leder efter vendor-id 2207)."
