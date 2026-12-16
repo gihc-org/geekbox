@@ -26,8 +26,17 @@ Repakkeren er testet to gange:
    image, hvor alle 10 dataentries matchede kilderne, MD5-traileren var
    korrekt, og RKAF `crc32_rk` var `9125ec10`.
 
-Det endelige `devuan/update_devuan.img` er endnu ikke bygget, fordi
-`09_make_emmc_img.sh` skal køres med sudo.
+Det endelige `devuan/update_devuan.img` er nu bygget med sudo og verificeret:
+
+```text
+filstørrelse : 1.522.158.040 byte
+SHA-256      : f5a01e26c3edf7ddc101cec15383e8361211f387214853b698814bf21a7e755d
+RKAF crc32_rk: 20ff86f5
+MD5-trailer  : 550093572e673da5baa9911523e49c47
+```
+
+Den nye boot-entry er 30.605.312 byte (14.944 2 KiB-blokke), og
+`Image/rootfs.img` ligger nu på `0x2b6e000`.
 
 ## Aftaler og beslutninger
 
@@ -51,26 +60,39 @@ Det endelige `devuan/update_devuan.img` er endnu ikke bygget, fordi
 - [udført] Base-image-flowet er committet som `cbac54c`
   (`feat: indbyg rettet kernel i base-image-flowet`) med
   `Co-authored-by: Codex/GPT-5 <noreply@openai.com>`. (00:14)
-- [afventer] Brugeren skal køre `sudo devuan/09_make_emmc_img.sh`, fordi
-  agenten ikke kan indtaste sudo-adgangskoden. (00:12)
-- [afventer] Derefter verificeres det færdige `devuan/update_devuan.img`,
-  og et nyt base-image kan flashtes og accepttestes. (00:12)
+- [udført] Brugeren kørte `sudo devuan/09_make_emmc_img.sh`.
+  Alle 09-verifikationer bestod, inklusive den nye boot-entry og MD5. (00:22)
+- [målt] Uafhængig kontrol bestod: filstørrelse 1.522.158.040 byte,
+  SHA-256 `f5a01e26...`, `Image/ramfs.img` matcher
+  `ramfs-wifi-retry-edidfix.img`, parameteren er korrekt nul-padded,
+  MD5-traileren matcher, RKAF `crc32_rk` er `20ff86f5`, og DTB-kontrollerne
+  viser `uboot-logo-on=1` og `disp-policy=2` i begge kopier. (00:24)
+- [afventer] Et valgt base-image skal flashes i loader-tilstand og
+  accepttestes. Den nuværende nye boks på `192.168.0.189` virker allerede;
+  en reflash af den vil rydde rootfs og kræve ny provisioning. (00:25)
 
 ## Næste skridt
 
-1. Kør:
+1. Sæt den ønskede boks i loader-tilstand og flash det allerede byggede
+   base-image (relativ billedsti):
 
    ```bash
-   sudo devuan/09_make_emmc_img.sh
+   sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
+     uf devuan/update_devuan.img
    ```
 
-2. Kontrollér at 09's indbyggede verifikation består (alle entries og
-   MD5-trailer), at `Image/ramfs.img` har SHA-256
-   `2869aec98b7d99709f304614e407658579d78dd68e574d343f194918416fd2c6`,
-   og at repakkerens `crc32_rk`-kontrol er korrekt.
+2. Start boksen normalt, find IP med `bash devuan/find_box.sh`, og
+   provisionér GPU-/spilruntime hvis boksen er nyflashet:
 
-3. Flash et nyt base-image og kør accepttesten:
+   ```bash
+   bash devuan/gpu/provision_game_box.sh <ny-ip>
+   ```
+
+3. Kør accepttesten:
    tid/NTP, stabil MAC, Ethernet/WiFi, synligt spil, lyd og input.
+
+   Bemærk: En reflash af den allerede fungerende boks på `192.168.0.189`
+   rydder dens nuværende rootfs og kræver ny provisioning.
 
 ## Relevante filer
 

@@ -537,11 +537,18 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   testet byte-identisk uden erstatninger og med et fuldt 1,5 GB testimage med
   ny kernel.
 
-  NÆSTE: kør `sudo devuan/09_make_emmc_img.sh` (kræver brugerens
-  sudo-adgangskode), verificér det færdige `devuan/update_devuan.img`, og
-  flash/accepttest derefter et nyt base-image. FÆLDER: `upgrade_tool` v1.23
-  har en fast 100-byte stibuffer — brug relativ billedsti; host-GCC (`cc`)
-  kræves til `crc32_rk`-hjælperen."*
+  Det endelige `devuan/update_devuan.img` er bygget og uafhængigt verificeret:
+  1.522.158.040 byte, SHA-256 `f5a01e26...`, RKAF `crc32_rk=20ff86f5`,
+  MD5-trailer `55009357...`; boot-entryen er 30.605.312 byte, og alle
+  DTB-/entry-kontroller bestod.
+
+  NÆSTE: sæt den ønskede boks i loader-tilstand og flash
+  `devuan/update_devuan.img` med `upgrade_tool uf` (relativ billedsti).
+  Start bagefter boksen, find IP og provisionér den; kør accepttesten.
+  Bemærk at reflash af den fungerende boks på `192.168.0.189` rydder dens
+  rootfs og kræver ny provisioning. FÆLDER: `upgrade_tool` v1.23 har en fast
+  100-byte stibuffer — brug relativ billedsti; host-GCC (`cc`) kræves til
+  `crc32_rk`-hjælperen."*
 - **God start i en ny session (ny boks stabil og base-image, 16. dec 2026)
   — TIDLIGERE:**
   *"Læs `docs/log/2026-12-16-flash-ny-boks.md` (HELE notatet), `README.md`
