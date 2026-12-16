@@ -5,7 +5,8 @@
 ## Status i ét blik
 
 Den nye boks fra 16. december er færdigtestet og accepteret. Arbejdet er
-committet som `4d9aeeb`.
+committet som `4d9aeeb`, og base-image-flowet er derefter committet som
+`cbac54c`.
 
 Base-image-flowet er nu omlagt, så et nyt `UF`-flash indeholder den rettede
 3.10-kernel (`wifi-retry-edidfix`: WiFi-retry, clone3/compat og
@@ -47,6 +48,9 @@ Det endelige `devuan/update_devuan.img` er endnu ikke bygget, fordi
   Alle entries, MD5 og `crc32_rk` bestod verifikationen. (00:10)
 - [udført] `testflash.sh`, `provision_game_box.sh`, `docs/boksen/flash.md`
   §11 og `kernelbuild/README.md` er opdateret til det nye flow. (00:12)
+- [udført] Base-image-flowet er committet som `cbac54c`
+  (`feat: indbyg rettet kernel i base-image-flowet`) med
+  `Co-authored-by: Codex/GPT-5 <noreply@openai.com>`. (00:14)
 - [afventer] Brugeren skal køre `sudo devuan/09_make_emmc_img.sh`, fordi
   agenten ikke kan indtaste sudo-adgangskoden. (00:12)
 - [afventer] Derefter verificeres det færdige `devuan/update_devuan.img`,

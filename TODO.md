@@ -530,8 +530,8 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   `docs/log/2026-12-16-flash-ny-boks.md`, `docs/boksen/flash.md` §11 og
   `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`.
 
-  STATUS 17. dec 2026 ~00:13: Tidligere arbejde er committet som `4d9aeeb`.
-  Base-image-flowet er integreret: `09_make_emmc_img.sh` indbygger den rettede
+  STATUS 17. dec 2026 ~00:14: Tidligere arbejde er committet som `4d9aeeb`, og
+  base-image-flowet som `cbac54c`. `09_make_emmc_img.sh` indbygger den rettede
   `wifi-retry-edidfix`-kernel via `repack_rkfw.py`, og alle offsets,
   entrystørrelser, blokantal, RKAF `crc32_rk` og MD5 opdateres. Repakkeren er
   testet byte-identisk uden erstatninger og med et fuldt 1,5 GB testimage med
