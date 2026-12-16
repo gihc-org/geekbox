@@ -29,7 +29,7 @@ Metode til at flashe GeekBox-boksen med Lubuntu Linux fra en moderne Linux-maski
 | `Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool` | Rockchips originale flash-værktøj (32-bit, statisk linket — kører fint på moderne 64-bit distroer) |
 | `RK3368MiniLoaderAll_V2.26.bin` | Maskrom-loader til reservemetoden med `rkdeveloptool` |
 | `UpgradeTool_Geekbox_v1.39/` | Windows-værktøj (FactoryTool.exe) — ikke brugt, kun hentet for fuldstændighed |
-| `devuan/` | Scripts og filer til Devuan-sporet (nyere userspace på vendor-kernel, root på SD) — se TODO.md |
+| `devuan/` | Scripts og filer til Devuan på genbygget 3.10-kernel (eMMC-base-image, GPU-runtime, flash og værktøjer) — se TODO.md |
 | `docs/` | Al dokumentation: `boksen/` (maskinen), `grafik/` (GPU/WebGL), `log/` (daterede sessionsnotater). Start i `docs/README.md` |
 | `extracted/` | update.img udpakket: Loader.bin, parameter, uboot/trust/resource/boot-images, rootfs.img |
 
@@ -82,7 +82,7 @@ Vigtige erfaringer:
 - `RL`/`WL` direkte i Loader-tilstand gav "The Device did not support this operation" på denne boks — brug `DI` til partitions-skrivning, `UF` til hele imaget
 - **`RS` er ubrugelig i denne build:** parseren afviser alle argument-varianter ("command is invalid"). Readback fra eMMC gøres i stedet med `dd` fra en kørende boks (se docs/boksen/flash.md §9-10). Og kør aldrig `upgrade_tool` helt uden argumenter mens boksen er tilsluttet — uden TTY looper den enhedsvalg-prompten uendeligt
 - Boksen reagerer ikke på `RD` — tag strømmen af/på for at genstarte
-- **Hold billedstien under 100 tegn:** `upgrade_tool` v1.23 kopierer filstien til en fast 100-byte buffer i `handle_command()`. En absolut sti på 108 tegn gav `*** buffer overflow detected ***` før flashning. Kør fra repo-roden med en relativ sti, fx `devuan/gpu/kernelbuild/out/.../ramfs-....img`
+- **Hold billedstien under 100 tegn:** `upgrade_tool` v1.23 kopierer filstien til en fast 100-byte buffer i `handle_command()`. En absolut sti på 108 tegn gav `*** buffer overflow detected ***` før flashning. Kør fra repo-roden med en relativ sti, fx `uf devuan/update_devuan.img` eller `DI -b devuan/gpu/kernelbuild/out/.../ramfs-....img`
 
 ## Seriel konsol (debugging)
 
@@ -144,6 +144,18 @@ Eller fra PC'en med kortet i læseren (afmountet): `sudo resize2fs /dev/sda1`
 
 ## Videre muligheder
 
-- **Devuan-sporet (BOOTER ok, aug 2026):** Devuan Excalibur (armhf) på vendor-kernen med root på SD — se `devuan/` og TODO.md. Opskrift: 01 bygger rootfs (Devuans egen debootstrap), 02 skriver SD (ext4 med `^64bit,^metadata_csum`!), 03 flasher parameter (`DI -p`, tekstformat). Bemærk to fælder løst undervejs: OpenSSH 10's seccomp-sandbox dør på 3.10 → brug **dropbear**; og 14.04-initramfs'en flytter ikke /proc,/sys,/dev ind i det nye root → **`myinit.sh` som PID1-shim** løser det (og giver tidlig netværk+ssh som bonus)
+- **Aktuel Devuan-status (17. dec 2026):** Base-imaget indeholder Devuan,
+  udev-regler og den rettede `wifi-retry-edidfix`-kernel (WiFi-retry,
+  clone3/compat og HDMI-EDID-fallback) og bygges med
+  `sudo devuan/09_make_emmc_img.sh`. Det færdige `update_devuan.img` er bygget
+  og verificeret; se `docs/boksen/flash.md` §11,
+  `docs/log/2026-12-17-base-image-kernel.md` og `TODO.md`.
+- **Tidlig Devuan-vej (historisk, aug 2026):** Devuan Excalibur (armhf) på
+  vendor-kernen med root på SD — se `devuan/`. Opskrift: 01 bygger rootfs
+  (Devuans egen debootstrap), 02 skriver SD (ext4 med `^64bit,^metadata_csum`!),
+  03 flasher parameter (`DI -p`, tekstformat). To fælder løst undervejs:
+  OpenSSH 10's seccomp-sandbox dør på 3.10 → brug **dropbear**; og
+  14.04-initramfs'en flytter ikke /proc,/sys,/dev ind i det nye root →
+  **`myinit.sh` som PID1-shim** løser det (og giver tidlig netværk+ssh).
 - Mainline-kernen har device-tree for GeekBox (`rk3368-geekbox.dts`), men aktiverer ikke HDMI/GPU/WiFi — realistisk kun som headless server
 - Armbian understøtter ikke RK3368

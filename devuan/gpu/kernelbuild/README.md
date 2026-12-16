@@ -1,6 +1,13 @@
 # Kernel-rebuild til DDK 1.5 (3.10.79, lollipop_kernel geekbox)
 
-## Status (26. aug 2026 — FÆRDIG OG VERIFICERET)
+> **Aktuel status (17. dec 2026):** `wifi-retry-edidfix` er den aktuelle
+> bootfil til den nye boks og base-imaget (`devuan/update_devuan.img`). Den
+> indeholder WiFi-retry, clone3/compat og EDID-fallback. Se afsnittet
+> "Aktuel base-image-kernel" nedenfor og
+> `docs/log/2026-12-17-base-image-kernel.md`. Statusafsnittet herunder er det
+> historiske DDK 1.5-gennembrud fra august 2026.
+
+## Status (26. aug 2026 — FÆRDIG OG VERIFICERET; historik)
 
 Planens præmis om at `mmallow_kernel`/`lollipop_kernel` indeholder 1.5-KM-kilde er
 målt FORKERT — begge har `drivers/gpu/rogue` = 1.4@3632228. 1.5-KM findes kun som
@@ -46,8 +53,11 @@ er de ORIGINALE — dvs. ingen DTB-ændring ved testen.
 - RK3368 BootROM booter eMMC først → kernen kommer altid fra eMMC's boot-partition.
 - "Boot fra SD" i dette projekt = root på SD (`DI -p` med `root=LABEL=sdrootfs1`
   eller `root=/dev/mmcblk1p1`), kernel stadig fra eMMC.
-- Flash af ny kernel: `upgrade_tool DI -b <ramfs>.img` (boot-partitionen, 32 MB).
-  Originalen gemt i `extracted/Image/ramfs.img` → rollback = `DI -b` med originalen.
+- Den aktuelle base-image-vej indbygger bootfilen med `09_make_emmc_img.sh` og
+  `repack_rkfw.py`, så et nyt `UF`-flash også får kernen.
+- Direkte kernelflash som fallback: `upgrade_tool DI -b <ramfs>.img`
+  (boot-partitionen, 32 MB) med relativ sti under 100 tegn. Originalen er gemt i
+  `extracted/Image/ramfs.img` → rollback = `DI -b` med originalen.
 
 ### WiFi power-up-forsøg
 
@@ -64,7 +74,8 @@ Dette ændrer kun bcmdhd-timing, ikke PVR-/modulkonfigurationen. `build_kernel.s
 indeholder også EDID-fallback-rettelsen fra 16. dec 2026: en ugyldig EDID
 returnerer nu fejl, så `hdmi_wq_parse_edid()` genprøver og derefter vælger
 driverens tilsigtede HDMI-fallback i stedet for DVI. Pak altid den nye `Image`
-med `package_bootimg.py`, og flash kun bootpartitionen med `DI -b`.
+med `package_bootimg.py`. Den aktuelle base-vej indbygger den via `09`; direkte
+`DI -b` er fallback.
 
 Testet 26. nov 2026 på den kendte boks: WiFi-retry-kernen bootede med
 `Register interface [wlan0]` og `Firmware up`; WiFi-SSH virkede på

@@ -9,8 +9,12 @@ læse selv, læse højt eller give videre.
 **OPDATERING (26. aug 2026):** WebGL VIRKER nu — vi fik en nyere grafikkdriver
 (DDK 1.5) til at køre, så Firefox tegner med hardware-3D (GL_VERSION "OpenGL ES
 3.1 build 1.5@3830101"). Resten af dette dokument er den historiske rejse der
-gjorde det muligt. Ét spil (Subway Surfers på poki.com) er stadig blokeret på et
+gjorde det muligt. På dette tidspunkt var Subway Surfers stadig blokeret på et
 teknisk præsentationslag — se `docs/log/2026-08-26-ddk15-komplet-handover.md`.
+
+**OPDATERING (17. dec 2026):** Subway Surfers er nu spilbart i Firefox og
+accepteret i 960x540 på den nye boks. Se `OVERBLIK.md` og
+`docs/log/2026-12-16-flash-ny-boks.md`.
 
 ---
 

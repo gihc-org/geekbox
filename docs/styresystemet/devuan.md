@@ -1,5 +1,10 @@
 # Devuan på boksen
 
+> **Opdateret 17. dec 2026:** Den aktive eMMC-base bygges nu med den genbyggede
+> `wifi-retry-edidfix`-kernel via `09_make_emmc_img.sh` og `repack_rkfw.py`.
+> Afsnit 5-7 er den historiske SD-/eMMC-udvikling; se `docs/boksen/flash.md`
+> §11 og `docs/log/2026-12-17-base-image-kernel.md` for det nuværende flow.
+
 ## 2. Sådan hænger boksen sammen
 
 ```
@@ -7,7 +12,7 @@ BootROM (indbygget i chippen, kan ikke slettes)
   → IDB-loader           starter hukommelsen op
   → U-Boot               læser "parameter" og henter kernen
   → parameter            en tekstblok med bl.a. root=/dev/mmcblk0p6 og init=/root/myinit.sh
-  → kernel 3.10          starter, initramfs finder rodfilsystemet
+  → kernel 3.10          genbygget wifi-retry-edidfix på nye images; starter initramfs
   → /root/myinit.sh      VORES script: rydder op, sætter netværk op, udvider disken
   → /sbin/init           sysvinit starter tjenester (netværk, rsyslog, chrony …)
   → nodm                 logger ind som "kristian" og starter X
@@ -16,10 +21,12 @@ BootROM (indbygget i chippen, kan ikke slettes)
 
 To detaljer der er værd at kende:
 
-**Imagets rootfs er låst til 1408 MiB.** Vi bygger nyt system ind i det gamle image ved at
-overskrive præcis den plads originalen brugte. Det gør flashningen sikker — alle andre dele
-af imaget er byte-identiske med producentens — men det betyder at rootfs'en ikke kan blive
-større. Med firefox er den fyldt 84 %. `09` har en vagt der stopper i god tid.
+**Imagets rootfs er låst til 1408 MiB.** Den bygges i samme størrelse som
+originalen. Den nye kernel-bootfil er større end vendor-filen, så `09` repakker
+RKFW med `repack_rkfw.py` og flytter de efterfølgende offsets; uændrede entries
+bevarer deres indhold byte-for-byte og hash-verificeres. Rootfs'en kan ikke
+blive større — med Firefox er den fyldt omkring 82 %, og `09` har en vagt der
+stopper i god tid.
 
 **Efter flash udvider `myinit.sh` selv filsystemet** til partitionens 15 GB. Det var
 tidligere et manuelt trin, og det blev glemt — med grimme følger (fælde 1).
@@ -124,6 +131,11 @@ via gatewayens HTTP-`Date` som fallback, hvis NTP eller DNS er utilgængeligt.
   **Løsning: myinit måler bufferens reelle størrelse ved hver boot** (2 MB = 16-bit,
   8 MB = 32-bit), tvinger `fbset` til at matche, og vælger `DefaultDepth` i
   xorg.conf.d/fbdev.conf derefter.
+- **Selve EDID-læsningen kan fejle ved boot (16. dec 2026):** Når TV'et ikke
+  svarer på DDC, returnerede vendor-driverens parser alligevel `SUCCESS` og valgte
+  DVI i stedet for HDMI, hvilket gav rystelser i hele billedet. Den rettede kernel
+  i base-imaget genprøver tre gange og vælger derefter HDMI-fallback; se fælde 77
+  og `docs/log/2026-12-16-flash-ny-boks.md`.
 - X som ikke-root kræver KMS — findes ikke → `xserver-xorg-legacy` +
   `allowed_users=anybody`.
 - Mus/tastatur: `/dev/input/event*` er root:input (660) → bruger skal i `input`-gruppen.
@@ -156,7 +168,7 @@ nettet ved skiftet. `kristian` er i `netdev`-gruppen + polkit-regel i
 logind-session (nodm opretter ingen). Nye netværk tilføjes via nm-applet i
 LXDE-bakken eller `nmtui` i terminal (virker også over ssh).
 
-## 6. Slutarkitekturen
+## 6. Slutarkitekturen (historisk SD-arkitektur, aug 2026)
 
 ```
 SD-kort (hele systemet)                 eMMC (urørt undtagen 1 parameter)
@@ -175,10 +187,14 @@ ifupdown, fsck) → rc2 (chrony, network-manager, **nodm**) → X fbdev → LXDE
 
 SSH: dropbear port 22, kun nøgle-login (`-s`).
 
-## 7. Genskabelses-guide
+## 7. Genskabelses-guide (historisk SD-vej, aug 2026)
 
 Forudsætninger: denne repo klonet + downloadede artefakter (se README §Kilder).
 Boksen skal have Lubuntu-boot-kæden på eMMC første gang (`UF` flash, se README).
+
+Det aktuelle flow bygger og flasher ét eMMC-base-image direkte fra laptoppen;
+se `docs/boksen/flash.md` §11. Guiden nedenfor bevares for den oprindelige
+SD-baserede udvikling.
 
 ```bash
 # 1. Byg rootfs (sudo; bruger Devuans egen debootstrap via qemu)
@@ -211,13 +227,10 @@ Gendan Lubuntu-boot: `sudo devuan/04_restore_param.sh` (eller fuld `UF`).
 
 - OpenSSH-server (seccomp vs. 3.10) — brug dropbear
 - systemd-sysusers på boksen — divert'ed; pakkeinstallation foregår bedst i qemu-chroot på PC'en
-- WebGL i firefox-esr — virker nu (2.0, PowerVR G6110) via hybris +
-  `eglplatform_x11` (§5.15c) med Basic-kompositoren; **fulde spil fryser dog
-  præsentationen til skærmen** — GL-layers-stien løser render-livelocket i
-  vinduet, men skærmen opdaterer ikke (og spil-kørsler har taget boksen ned
-  to gange). Status og næste skridt: §5.15d + §5.15e (GPU-MMU-fault fundet)
-- Hardware video-decode/GPU-acceleration — WebGL 2.0 virker i firefox-esr via
-  hybris-stakken (§5.15c); spil-præsentationen er det åbne spor (§5.15d).
-  Løsningsanalyse og rækkefølge: `docs/grafik/firefox-webgl.md`
+- WebGL i firefox-esr — virker (2.0, PowerVR G6110) via hybris +
+  `eglplatform_x11`; Subway Surfers er spilbart ved 960x540. Præsentationsloftet
+  ved 1080p og blå glitches er udskudte spor; se `OVERBLIK.md` og `TODO.md`.
+- Hardware video-decode — ikke implementeret; GPU/WebGL kører via
+  hybris-stakken.
 - Mainline-kernel-sporet (Spor B) — parkeret; kun headless-server potentiale
 - `reboot` slukker — brug strøm-cykling

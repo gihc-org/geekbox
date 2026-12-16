@@ -3,7 +3,14 @@
 Dette dokument beskriver hele forløbet: hvordan 10 GeekBox-bokse fra 2015-16 fik nyt liv
 med Devuan Excalibur (Debian 13-base), hvilke beslutninger der blev truffet undervejs,
 hvad der fejlede, og hvorfor. Målet er, at læseren kan forklare løsningen videre — og
-genskabe SD-kortet fra bunden.
+genskabe et nyt eMMC-base-image fra bunden.
+
+> **Opdateret 17. dec 2026:** Beskrivelsen af SD-kort som systemdisk og en næsten
+> urørt eMMC er den oprindelige august-arkitektur. Den aktuelle base bygger Devuan
+> til eMMC med en genbygget 3.10-kernel (`wifi-retry-edidfix`) via
+> `09_make_emmc_img.sh` og `repack_rkfw.py`; udev-reglerne indbygges, og
+> GPU-runtime lægges på bagefter. Se `docs/boksen/flash.md` §11 og
+> `docs/log/2026-12-17-base-image-kernel.md`.
 
 ---
 
@@ -14,18 +21,20 @@ genskabe SD-kortet fra bunden.
 - **Problem:** producenten er væk, hjemmeside og fora døde, værktøjer fra 2015-16
 - **Mål:** skrot Android, kør en så ny Linux som mulig
 
-## 2. Den vigtigste beslutning: vendor-kernel + ny userspace
+## 2. Den vigtigste beslutning: 3.10-kernen + ny userspace (august 2026)
 
 Der er to spor (se TODO.md), og valget faldt på **Spor A**:
 
-- **Behold vendor-kernen (3.10.0)** — den har fungerende drivere til HDMI, GPU, WiFi, eMMC og SD.
-  Til gengæld er den fra 2015 og mangler nyere syscalls.
-- **Ny userspace på SD-kort** — Devuan Excalibur (armhf). Devuan fordi den ikke bruger
-  systemd: moderne systemd kræver kernel ≥ ~4.15 (cgroup v2), og ville være en kamp mod
+- **Behold 3.10-kildens drivere** — den har fungerende drivere til HDMI, GPU, WiFi,
+  eMMC og SD. Kernen genbygges nu fra producentens 3.10.79-kilde med nødvendige
+  compat-, WiFi- og EDID-rettelser.
+- **Ny userspace** — Devuan Excalibur (armhf). Den startede på SD-kort; nu bygges
+  den direkte ind i eMMC-base-imaget. Devuan bruges fordi det ikke kræver systemd:
+  moderne systemd kræver kernel ≥ ~4.15 (cgroup v2), og ville være en kamp mod
   kernen hele vejen. Devuan med sysvinit kører fint på 3.10.
-- **eMMC røres næsten ikke** — kun én 580-bytes parameterfil ændres. Hele boot-kæden
-  (loader, U-Boot, kernel, initramfs) bliver stående, og Lubuntu på eMMC er altid en
-  fungerende fallback (script 04).
+- **eMMC var oprindeligt næsten urørt** — i den første SD-fase blev kun én
+  580-bytes parameterfil ændret. Nu overskriver base-imaget Devuan-rootfs,
+  parameteren og boot-entryen, så boksen booter direkte fra eMMC uden SD-kort.
 
 ### 64-bit kernel, 32-bit brugerland — et bevidst valg
 
@@ -64,7 +73,8 @@ BootROM (i chippen, kan ikke slettes)
   → U-Boot læser mtdparts og loader:
        resource.img @ 0x6000        (device-tree + logo)
        boot @ 0xE000                (Android bootimg: kernel + initramfs)
-  → kernel 3.10 starter, initramfs mounter root ud fra root= i cmdline
+  → genbygget kernel 3.10 starter, initramfs mounter root ud fra root= i cmdline
+  → /root/myinit.sh (PID 1-shim) rydder op og sætter netværk/tid op
   → /sbin/init på rootfs'en
 ```
 

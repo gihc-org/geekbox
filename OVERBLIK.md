@@ -2,7 +2,9 @@
 
 > Oprettet 6. sep 2026 som samlet indgang til projektets mange elementer.
 > Læs først: [README.md](README.md) (formål/flash), den aktuelle handover i
-> `TODO.md`, `docs/log/2026-11-26-god-boks-wifi.md`,
+> `TODO.md`, `docs/log/2026-12-17-base-image-kernel.md`,
+> `docs/log/2026-12-16-flash-ny-boks.md`,
+> `docs/log/2026-11-26-god-boks-wifi.md`,
 > `docs/log/2026-11-25-flash-naeste-boks.md`,
 > `docs/log/2026-11-08-stability.md` (stabilitet),
 > `docs/log/2026-11-07-firefox-fast-play.md` (fast-play og lyd),
@@ -10,7 +12,30 @@
 > `docs/log/2026-08-27-cyan-scene-handover.md` (opgavebaggrund) og
 > `docs/log/2026-08-26-gralloc-lock-spor.md` (beslutningslog).
 
-### Status 26. nov 2026 (flash, GPU-runtime og WiFi)
+### Status 17. dec 2026 (ny boks stabil og nyt base-image)
+
+Den nye boks på `192.168.0.189` er provisioneret med den fulde 262 MB
+`system.img` og kører den genbyggede `wifi-retry-edidfix`-kernel
+(`3.10.0 #1 SMP PREEMPT Wed Dec 16 23:34:56 CET 2026`, GCC 12.4). EDID-læsningen
+fejler fortsat tre gange ved boot, men den rettede driver vælger HDMI-fallback
+(`EDID error, assume sink as HDMI` → `sucess output HDMI`), og skærmen er stabil
+uden vibrationer. WebGL, `FAST-PLAY KLAR: 960x540`, lyd, tid/NTP, stabil MAC og
+Ethernet er verificeret; brugeren har bekræftet synligt og spillbart spil, lyd
+og input.
+
+Manglende udev-regler, `tty`-gruppe og en forældet IMGegl-bind-mount blev rettet
+undervejs. Base-image-flowet er nu integreret: `09_make_emmc_img.sh` indbygger
+`wifi-retry-edidfix` via `repack_rkfw.py`, og det færdige
+`devuan/update_devuan.img` (1.522.158.040 byte, SHA-256 `f5a01e26...`) er bygget
+og verificeret. Næste skridt er at flashe det på en valgt boks og køre
+accepttesten; reflash af `192.168.0.189` rydder dens rootfs og kræver ny
+provisionering. Detaljer:
+`docs/log/2026-12-17-base-image-kernel.md` og
+`docs/log/2026-12-16-flash-ny-boks.md`.
+
+De følgende ældre statusafsnit er historik.
+
+### Status 26. nov 2026 (flash, GPU-runtime og WiFi) — historisk
 
 Den gode boks kører en WiFi-retry-kernel, har været gennem to kolde starter
 med `wlan0` på `192.168.0.188`, og Subway Surfers starter fra
@@ -469,7 +494,9 @@ rettet, fordi den oprindeligt talte WebExtensions som spil-content.
 
 | Lag/element | Hvad det er | Hvor | Status/kommando |
 |---|---|---|---|
-| **Kernel 3.10** | Genbygget vendor-kernel (PVR **fra**, TRACING, VT, MODULES) | `devuan/gpu/kernelbuild/` — byg: `build_kernel.sh`; kørende config: `out/test.config`; flashet billede: `out/clone3fix/ramfs-clone3fix.img` | Kører på boks 1 (se §Kernen) |
+| **Kernel 3.10** | Genbygget vendor-kernel (PVR fra, TRACING, VT, MODULES, clone3/compat, WiFi-retry; EDID-fallback i nyeste byg) | `devuan/gpu/kernelbuild/` — byg: `build_kernel.sh`; aktuel bootfil: `out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img`; historisk clone3: `out/clone3fix/ramfs-clone3fix.img` | Ny boks + base-image: `wifi-retry-edidfix`; god boks: `out/wifi-retry/...` (gyldig EDID, se §Kernen) |
+| **udev/GPU-enheder** | Fem regler for `console`, `ion`, `video_state`, `pvr_sync`, `pvrsrvkm`; `kristian` i `video,tty,inet` | `devuan/gpu/udev/`, `07`, `09`, `gpu_setup.sh`, `provision_game_box.sh` | `console` root:tty 0660; resten root:video 0660 |
+| **RKFW-repack** | Repakker `update.img` med ny bootfil; opdaterer offsets, størrelser, 2 KiB-blokantal, `crc32_rk` og MD5 | `devuan/repack_rkfw.py`, `devuan/crc32_rk_host.c` | Bruges automatisk af `09_make_emmc_img.sh` |
 | **Android-system.img** | Vendor-/hybris-blobs (EGL/GLES/gralloc) mountes loop-ro som `/system` | myinit: `/usr/local/share/libhybris/system.img` → `/system` | Persistent pr. boot |
 | **bindapi-lap** | Patcher Android-libEGL så ES-bind (`eglBindAPI`) virker; ES-config på ES2-sti | Script: `devuan/gpu/eglplatform_x11/patch_android_bindapi.sh`; patchet kopi `/root/egl_patch/libEGL.so` bind-mountet over `/system/lib/libEGL.so` | **Forsvinder ved genstart** → kør igen efter strøm (IP i scriptet skal sættes) |
 | **GPU-stak (bring-up)** | logd + servicemanager + pvrsrvctl + PVR-KM-modul | `/root/pvrsrvkm_leddaz.ko`, `devuan/gpu/gpu_up.sh` | `insmod …; sh gpu_up.sh` efter hver boot |
@@ -486,22 +513,36 @@ rettet, fordi den oprindeligt talte WebExtensions som spil-content.
 
 ## Kernen — hvad er der præcist skrevet?
 
+**Aktuel status 17. dec 2026:**
+
+- **Ny boks og base-image:** `out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img`
+  (30.605.312 B, GCC 12.4.0): compat-tabel med 450 poster (clone3 → ENOSYS),
+  WiFi-retry og EDID-fallback. EDID fejler fortsat tre gange ved boot, men
+  driveren vælger HDMI i stedet for DVI.
+- **God boks:** `out/wifi-retry/ramfs-wifi-retry.img` (26. nov; WiFi-retry +
+  clone3/compat). Den læser gyldig EDID og rammer ikke EDID-fallbacket.
+- Base-imaget indbygger den nye bootfil via `repack_rkfw.py`; alle uændrede
+  entries er hash-verificeret mod originalen.
+
+Historik:
+
 1. **26. aug-byg (test-trace2, tidligere kørende):** compat-tabellen udvidet
    384 → 404 poster; syscall **403** (`clock_gettime64`, brugt af bionic 6.0)
    → `sys_clock_gettime`.
-2. **6. sep-byg (KØRER NU, flashet på boks 1):** compat-tabellen udvidet til
+2. **6. sep-byg (clone3fix, nu historisk):** compat-tabellen udvidet til
    **450 poster**: 403-fixet bevaret, og **404..449 → `sys_ni_syscall`**
    (ren ENOSYS). Vigtigst: **435 = `clone3`** — Firefox' `glean.upload`-tråd
    kaldte den, og 3.10-kernen dræbte processen (SIGILL) i stedet for ENOSYS →
    Firefox crashede 1½-3 min efter start. Nu får kalderen ENOSYS og falder
    tilbage på `clone`.
-3. Config er **identisk** med test-trace2 (`out/test.config`, diff-verificeret)
-   → `pvrsrvkm_leddaz.ko` forbliver kompatibel (vermagic uændret).
-4. Filer: `devuan/gpu/kernelbuild/build_kernel.sh` (patchen indbygget),
-   `out/clone3fix/ramfs-clone3fix.img` (30.638.080 B, id `d91b6871…`).
-   Rollback: `out/test-trace2/ramfs-test-trace2-id.img` (forrige) og
-   `extracted/Image/ramfs.img` (original). Flash kun boot-partitionen:
-   `upgrade_tool DI -b <img>` i loader-tilstand.
+3. WiFi-retry (26. nov) og EDID-fix (16. dec) bygger videre ovenpå den
+   kompatible PVR-FRA-konfiguration; `out/wifi-retry.config` er udgangspunktet.
+   `pvrsrvkm_leddaz.ko` er fortsat kompatibel (vermagic uændret).
+4. Filer: `devuan/gpu/kernelbuild/build_kernel.sh` (inkl. EDID-patch),
+   `out/wifi-retry-edidfix/` (ny boks/base-image), `out/wifi-retry/` (god boks)
+   og `out/clone3fix/` (historik). Rollback til original:
+   `extracted/Image/ramfs.img`; direkte kernel-flash er normalt ikke nødvendig,
+   fordi `09` nu indbygger bootfilen.
 
 ## EGL-proxy-versioner (md5 → funktion)
 
@@ -555,8 +596,10 @@ LD_PRELOAD=/root/system_shim.so LD_LIBRARY_PATH=/opt/hybris EGL_PLATFORM=x11 DIS
 | `docs/log/2026-08-26-ddk*.md` | DDK 1.5-installation, baseline-flashtest, kernel-rebuild |
 | `docs/log/2026-08-26-gralloc-lock-spor.md` | Beslutnings-/målelog: præsentation virker, spillet spilbart, cyan-scene åben |
 | `docs/log/2026-08-27-cyan-scene-handover.md` | **Opgaverammen:** cyan-scene + fuld virkende konfiguration + fælder |
-| `docs/log/2026-09-06-cyan-clone3.md` | **Seneste session:** kernel clone3-fix, GL-målinger, replay-probe, load-stall-fælder |
-| `docs/log/2026-09-08-cyan-scene.md` | **Seneste session (8. sep):** divisor ude, live-vs-offline, præsentationssymptom, nye probes/fælder |
+| `docs/log/2026-12-16-flash-ny-boks.md` | **Ny boks:** provisioning, udev/tty/IMGegl, EDID-fix, kernel-flash og accepttest |
+| `docs/log/2026-12-17-base-image-kernel.md` | **Seneste session:** base-image med rettet kernel, RKFW-repack og verificeret `update_devuan.img` |
+| `docs/log/2026-09-06-cyan-clone3.md` | Historisk: kernel clone3-fix, GL-målinger, replay-probe, load-stall-fælder |
+| `docs/log/2026-09-08-cyan-scene.md` | Historisk (8. sep): divisor ude, live-vs-offline, præsentationssymptom, nye probes/fælder |
 | `docs/log/2026-11-05-firefox-fps.md` | FPS-baseline, transaction-profiler og vinduesarealets betydning |
 | `docs/log/2026-11-07-firefox-fast-play.md` | Fast-play-launcher, content-crash, stabil 960x540-test og lydfix |
 | `docs/log/2026-11-08-stability.md` | Reproduceret pause-crash, procesoprydning, monitorering og kandidatspor |
@@ -564,6 +607,12 @@ LD_PRELOAD=/root/system_shim.so LD_LIBRARY_PATH=/opt/hybris EGL_PLATFORM=x11 DIS
 
 ## Åbne spor / næste skridt
 
+- **Base-image (17. dec 2026, NÆSTE):** `devuan/update_devuan.img` er bygget med
+  `wifi-retry-edidfix` og verificeret. Sæt en valgt boks i loader-tilstand, flash
+  med `upgrade_tool uf devuan/update_devuan.img` (relativ billedsti), start og
+  kør accepttesten. Reflash af den fungerende boks på `192.168.0.189` rydder
+  dens rootfs og kræver ny provisioning. Se
+  `docs/log/2026-12-17-base-image-kernel.md`.
 - **Cyan-scene (SPILBAR, 8. sep aften):** rest = blå glitches (ikke undersøgt),
   selvstart af alpha-shim + depth-clear (BiDi-preload + env i dag), og
   driver-rodårsagen til clearDepthf (isolerede prober viser at driveren er
@@ -582,6 +631,7 @@ LD_PRELOAD=/root/system_shim.so LD_LIBRARY_PATH=/opt/hybris EGL_PLATFORM=x11 DIS
   fortsat præsentationen. Blå glitches er lagt til side indtil videre.
 - Tiden synkroniseres af chrony/NTP; `_chrony` har primær GID 3003/inet.
   `geekbox-clock-sync` via gatewayens HTTP-`Date` er bevaret som fallback.
-- Næste kernel-byg (planlagt): `CONFIG_ANDROID_PARANOID_NETWORK` fra +
-  bcmdhd (WiFi) — samme byggevej som dagens.
+- Kernel: clone3/compat, WiFi-retry og EDID-fallback er nu i base-imaget. En
+  senere byg kan eventuelt slå `CONFIG_ANDROID_PARANOID_NETWORK` fra; `inet`-
+  gruppen er stadig nødvendig i dag.
 - Spor B: mainline-kernel/nyere Linux (headless; HDMI/GPU mangler).

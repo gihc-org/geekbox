@@ -9,6 +9,10 @@ Den nye boks på `192.168.0.189` er provisioneret fra den lokale
 Efter reboot er `/system` monteret, SHA-256 matcher, MAC er stabil, tiden er sat,
 og chrony rapporterer `Leap status: Normal`.
 
+Den gode boks på `192.168.0.188` gav først `Midlertidig fejl i navneopslag` ved
+`ping gnu.org`. Efter WiFi blev afbrudt og genopkoblet, virkede ping igen, og
+begge bokse var synlige på netværket.
+
 WebGL og fast-play virker nu. Den første fejl var
 `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`. Sammenligning mod den gode boks
 viste tre mangler på den nye:
@@ -25,10 +29,12 @@ Efter genstart med udev-reglerne, `tty`-gruppen og imagets egen
 `libIMGegl.so` rapporterede spillet `GETCONTEXT ... type=webgl result=OK` og
 `FAST-PLAY KLAR: 960x540`.
 
-Skærmen havde korrekt 1920x1080/60, men vibrerede i hele billedet. Det var
-ikke et bestemt HDMI-kabel eller en bestemt TV-indgang: brugeren fik det til
-at virke med begge kabler og begge indgange efter omstikning, men efter
-genstart kom fejlen tilbage.
+Skærmen viste først et firkantet billede, der ikke fyldte skærmen. Efter
+korrekt opløsning stod den i 1920x1080/60, men hele billedet vibrerede i små
+bølger — også Firefox og alle skrivebordselementer. Det var ikke bundet til et
+bestemt HDMI-kabel eller en bestemt TV-indgang: brugeren skiftede først kabel,
+derefter indgang og til sidst kablerne tilbage og prøvede begge indgange uden
+rystelser i nogen af kombinationerne. Efter genstart kom fejlen tilbage.
 
 Efter genstart fejlede EDID-læsningen igen ved boot, og den gamle kerne valgte
 DVI. Kernelkoden havde en fejl i `hdmi_edid_parse_base()`: header- og
@@ -45,9 +51,10 @@ virker, og spillet reagerer som forventet på input.
 
 ## Aftaler og beslutninger
 
-- [udført] Begge bokse er verificeret på netværket: god boks på
-  `192.168.0.188` via WiFi, ny boks på `192.168.0.189` via Ethernet. Den døde
-  `eth0`-adresse på den gode boks var allerede væk. (21:17)
+- [målt] Den gode boks på `192.168.0.188` gav `Midlertidig fejl i navneopslag`
+  ved `ping gnu.org`. Efter WiFi blev afbrudt og genopkoblet, virkede ping
+  igen, og begge bokse var synlige på netværket; den døde `eth0`-adresse på
+  den gode boks var væk. Ny boks var `192.168.0.189` via Ethernet. (21:17)
 - [udført] Den nye boks er provisioneret uden kilde-IP fra den lokale cache.
   `system.img.gz` blev hash-verificeret under overførslen, og den udpakkede
   `system.img` har SHA-256
@@ -58,13 +65,16 @@ virker, og spillet reagerer som forventet på input.
 - [målt] Første spilstart fejlede med `WEBGL_EXHAUSTED_DRIVERS`. Den nye boks
   manglede fem udev-regler og gruppen `tty`, som den gode boks har. (21:27)
 - [udført] De fem udev-regler er tilføjet under `devuan/gpu/udev/` og
-  installeres nu af `09`, `gpu_setup.sh` og `export_game_kit.sh`.
+  indbygges nu af `09`, installeres af `gpu_setup.sh`/provisioneringen og
+  medtages i kittet fra `export_game_kit.sh`.
   `provision_game_box.sh` sikrer `kristian` i `video`, `tty` og `inet`, og
   `start_game_all.sh` har et idempotent rettighedsnet. (21:29)
-- [udført] Efter genstart med reglerne og `tty` er skærmtimingen korrekt:
-  `1920x1080-60`, 148,5 MHz/60 Hz. Brugeren bekræfter korrekt opløsning,
-  men rapporterer blink. `dmesg` viser to HDMI-reconnects ved spilstart
-  (90,1 s og 104,1 s efter boot), men ingen gentagelser efterfølgende. (21:34)
+- [målt] Først viste den nye boks et firkantet billede, der ikke fyldte
+  skærmen. Efter genstart med reglerne og `tty` er skærmtimingen korrekt:
+  `1920x1080-60`, 148,5 MHz/60 Hz. Brugeren præciserer, at "blink" betyder små
+  bølger: hele skærmen og alle elementer, også Firefox, ryster/vibrerer.
+  `dmesg` viser to HDMI-reconnects ved spilstart (90,1 s og 104,1 s efter
+  boot), men ingen gentagelser efterfølgende. (21:34)
 - [målt] WebGL fejlede fortsat. Den nye boks havde stadig en gammel
   `/root/libIMGegl.orig` fra det tidligere 198 MB-image og bind-mountede
   derfor en forældet patchet `libIMGegl.so` (`6450e2…`) oven på det nye
@@ -89,11 +99,21 @@ virker, og spillet reagerer som forventet på input.
 - [målt] Brugeren bekræfter, at hele skærmen og alle elementer vibrerer også
   uden Firefox. Software-rendering og VOP-skalering er dermed udelukket;
   fejlen ligger i HDMI-linket eller skærmen. (21:44)
-- [udført] Brugeren skiftede HDMI-kabler og prøvede begge TV-indgange.
-  Vibreringerne forsvandt uanset kabel/indgang efter omstikningen. (21:57)
+- [udført] Brugeren skiftede først HDMI-kabel; rystelserne forsvandt. Derefter
+  blev TV-indgangen skiftet, og det rystede fortsat ikke. Til sidst blev
+  kablerne sat tilbage, og begge TV-indgange blev prøvet — ingen rystelser i
+  nogen af kombinationerne. (21:57)
 - [målt] Efter omstikning læste den nye boks gyldig Samsung-EDID med
   `Max tmds clk 340 MHz`, og driveren rapporterede `sucess output HDMI`.
   (21:57)
+- [målt] En manuel `pactl`-test som `kristian` uden
+  `XDG_RUNTIME_DIR=/run/user/1000` autospawnede en ekstra PulseAudio-server i
+  `/tmp/pulse-...` med moderne libasound og `auto_null`. Den gjorde, at
+  `ensure_audio.sh` stoppede med "en ukendt PulseAudio-proces overlevede stop".
+  (21:58)
+- [udført] Den ekstra PulseAudio-PID blev stoppet; den rigtige server på
+  `/run/user/1000` havde fortsat `/opt/alsa-da` og `alsa_output.dmixer`.
+  Manuelle `pactl`-kald skal sætte `XDG_RUNTIME_DIR`. (21:58)
 - [udført] Den samlede startkæde er kørt igen: NTP `Normal`, stabil MAC,
   netværk, `alsa_output.dmixer`, WebGL `result=OK`, screenshot og
   `FAST-PLAY KLAR: 960x540`. Firefox kører fortsat. (22:01)
@@ -109,8 +129,9 @@ virker, og spillet reagerer som forventet på input.
   altid `SUCCESS`. Header-/checksumfejl når derfor aldrig de tre genforsøg
   eller HDMI-fallbacken i `hdmi_ouputmode_select()`. (22:12)
 - [udført] `build_kernel.sh` er patchet til at returnere parsefejlen korrekt.
-  Den gode boks er ikke berørt og virker fortsat, fordi dens EDID-læsning
-  lykkes ved boot. (22:14)
+  Den nye kerne er nødvendig, fordi den nye boks rammer parserfejlen og ellers
+  vælger DVI; den gode boks er ikke berørt og virker fortsat, fordi dens
+  EDID-læsning lykkes ved boot. (22:14)
 - [afventer] Cross-compileren mangler i miljøet, og `sudo apt-get` kræver
   adgangskode. (22:14)
 - [målt] Værten kører Debian 13 (Trixie). `gcc-9-aarch64-linux-gnu` findes
@@ -133,7 +154,8 @@ virker, og spillet reagerer som forventet på input.
 - [udført] Den nye boks er sat i loader-tilstand og ses som USB
   `2207:330a` på `/dev/bus/usb/001/006`. (23:40)
 - [udført] `sudo -n` krævede adgangskode, så brugeren kørte flashkommandoen.
-  Første forsøg med absolut sti fejlede; intet blev skrevet. (23:44)
+  Første `DI -b`-forsøg med absolut sti til `ramfs-wifi-retry-edidfix.img`
+  fejlede; intet blev skrevet. (23:44)
 - [målt] `upgrade_tool` v1.23 er den rigtige version og matcher arkivets
   SHA-256 `ad584e61...`. Men den kopierer billedstien med `__strcpy_chk` til
   en 100-byte buffer i `handle_command()` (`main.cpp:3370`). Den absolutte sti
@@ -142,8 +164,9 @@ virker, og spillet reagerer som forventet på input.
 - [udført] Fælden er dokumenteret i `README.md`; boksen ses fortsat som USB
   `2207:330a` i loader-tilstand. Intet blev skrevet af det fejlede forsøg.
   (23:45)
-- [udført] Flash med relativ billedsti lykkedes, og boksen genstartede med den
-  nye kerne. Brugeren bekræfter, at skærmen ikke længere flimrer. (23:49)
+- [udført] Flash af bootpartitionen med relativ billedsti (`DI -b`) lykkedes, og
+  boksen genstartede med den nye kerne. Brugeren bekræfter, at skærmen ikke
+  længere flimrer. (23:49)
 - [målt] Ny kerne: `3.10.0 #1 SMP PREEMPT Wed Dec 16 23:34:56 CET 2026`.
   Ved 2,74/2,81/2,88 s fejler EDID tre gange; derefter logger driveren
   `EDID error, assume sink as HDMI` og `sucess output HDMI`. Samme forløb
@@ -180,8 +203,11 @@ Ny boks, 192.168.0.189, efter flash af den rettede kerne:
 
 ## Næste skridt
 
-1. Integrér den nye kerne i base-image-flowet, så fremtidige `UF`-flash ikke
-   efterlader vendor-kernel #168.
+1. (udført 17. dec) Integrér den nye kerne i base-image-flowet, så fremtidige
+   `UF`-flash ikke efterlader vendor-kernel #168 — se
+   `docs/log/2026-12-17-base-image-kernel.md`.
+2. (afventer) Flash det færdige base-image på en valgt boks og kør
+   accepttesten.
 
 ## Artefakter
 

@@ -6,32 +6,39 @@ At få flashet GeekBox (RK3368) med en Linux distribution
 
 ## Status
 
-GeekBox er flashet med Lubuntu V160309 (august 2026). Metode, værktøjer og kilder er dokumenteret i `README.md`.
+GeekBox er oprindeligt flashet med Lubuntu V160309 (august 2026). Metode,
+værktøjer og kilder er dokumenteret i `README.md`.
 
-Devuan Excalibur (armhf) booter fra eMMC med vendor-kernel 3.10 på begge bokse: desktop (LXDE/fbdev), WiFi, HDMI-lyd og ssh (dropbear) virker. **GPU + WebGL virker:** DDK 1.5@3830101 kører på en genbygget 3.10-kernel med 1.5-KM, 1.5-userspace (32-bit) og 64-bit `pvrsrvctl`. Subway Surfers er stabilt spilbart i Firefox med vnext12 `dcc0a68f`, alpha-shim via BiDi-preload og `CYAN_DEPTHCLEAR=1`. Standarden er 960x540 med automatisk canvas 0,75 og cirka 8 skærmopdateringer/s. Lyd, input og lokal ét-kliks start efter genstart virker. Boks 2 blev flashet direkte fra laptop i loader-tilstand (script `09` + `UF`, aug 2026). Scripts i `devuan/`.
+Devuan Excalibur (armhf) booter fra eMMC på en genbygget 3.10-kernel på begge
+bokse: desktop (LXDE/fbdev), WiFi, HDMI-lyd og ssh (dropbear) virker. **GPU +
+WebGL virker:** DDK 1.5@3830101 kører med 1.5-KM, 1.5-userspace (32-bit) og
+64-bit `pvrsrvctl`. Subway Surfers er stabilt spilbart i Firefox med vnext12
+`dcc0a68f`, alpha-shim via BiDi-preload og `CYAN_DEPTHCLEAR=1`; standarden er
+960x540 med automatisk canvas 0,75. Lyd, input og lokal ét-kliks start virker.
 
-**Aktuelt spor (18. nov 2026): Stabil boot og flash af næste boks** på branch
-`firefox-fps-tuning`. Den aktuelle boks har stabil eth0-MAC udledt fra
-CPU-serien, korrekt tid efter strømcyklus og fungerende Ethernet/WiFi.
-Chrony/NTP virker fordi `_chrony` har primær GID `3003/inet`; numeriske
-kilder undgår tidlig DNS. HTTP-`Date` via gatewayen er fallback. Subway
-Surfers kan startes via skrivebordsikonet.
+**Aktuelt spor (17. dec 2026): Stabil ny boks og nyt base-image** på branch
+`firefox-fps-tuning`. Den nye boks på `192.168.0.189` kører
+`wifi-retry-edidfix`-kernen (`3.10.0 #1 SMP PREEMPT Wed Dec 16 23:34:56 CET
+2026`), er provisioneret med den fulde 262 MB `system.img`, og accepttesten er
+bestået: korrekt tid/NTP, stabil MAC, Ethernet, WebGL, `FAST-PLAY KLAR:
+960x540`, synligt spil, lyd og input. Ved boot fejler EDID fortsat tre gange,
+men den rettede driver vælger HDMI-fallback i stedet for DVI, så skærmen er
+stabil uden vibrationer. Den gode boks på `192.168.0.188` er urørt.
 
-Næste milepæl er at bygge et nyt base-image, flashe den anden boks og køre
-`devuan/gpu/provision_game_box.sh` med den nuværende boks som kilde. Den
-fælles game-runtime indeholder GPU-platform, Firefox-shims, hjælpescripts og
-en minimal spilprofil. Accepttesten er korrekt tid/NTP, stabil MAC, lyd,
-input og ét-kliks spilstart på den nye boks.
+Base-image-flowet er integreret: `09_make_emmc_img.sh` indbygger
+`wifi-retry-edidfix` via `repack_rkfw.py` (offsetter, størrelser, blokantal,
+RKAF `crc32_rk` og MD5 opdateres), og det færdige `devuan/update_devuan.img` er
+bygget og verificeret. Næste milepæl er at flashe en valgt boks i
+loader-tilstand og køre accepttesten; reflash af `192.168.0.189` rydder rootfs
+og kræver ny provisioning.
 
 Læs den nyeste handover i `TODO.md`,
-`docs/log/2026-11-18-dokumentationsrevision.md`,
-`docs/log/2026-11-16-boot-stability.md` og
-`docs/log/2026-11-16-launcher.md`, samt `docs/boksen/flash.md` §11.
-Generaliseringen til fælles platform, Firefox-runner og versionsstyret
-spilprofil er fortsat den efterfølgende milepæl. Fortsæt ikke med
-Subway-specifik FPS-tuning før flash-flowet er verificeret.
-Chromium-sporet er parkeret: lyd/logik kan køre, men 3D-verdenen mangler,
-native depth-clear giver GPU-wedge, og der er separate
+`docs/log/2026-12-17-base-image-kernel.md`,
+`docs/log/2026-12-16-flash-ny-boks.md`, `docs/boksen/flash.md` §11,
+`devuan/gpu/kernelbuild/README.md` og `docs/faeller.md` fælde 71-80.
+Fortsæt ikke med Subway-specifik FPS-tuning før det nye base-image er flashet
+og accepteret på en boks. Chromium-sporet er parkeret: lyd/logik kan køre, men
+3D-verdenen mangler, native depth-clear giver GPU-wedge, og der er separate
 Maglev-/JITless-crashes.
 
 **Firefox/FPS-baggrund:** den tunge vnext12-proxy må bruges når spillet skal
@@ -40,8 +47,9 @@ målinger. Profilering udpegede RGB565-præsentationen som en stor fælles
 flaskehals; NEON og fire konverteringstråde reducerede `present()` fra cirka
 261 ms til cirka 29 ms. `layout.frame_rate`, SWGL og hardware-WebRender er
 fortsat blindgyder, mens canvas 0,75 nu er den accepterede webspil-variant.
-Blå glitches og mønt-/bogstavfejlen er udskudt. Kernel clone3-fix er bygget og
-flashet. `bcmdhd`/WiFi virker, og NTP-sporet er lukket.
+Blå glitches og mønt-/bogstavfejlen er udskudt. Kernel clone3/compat,
+WiFi-retry, EDID-fallback samt udev/tty-rettelserne er på plads; NTP-sporet er
+lukket.
 Overblik: `OVERBLIK.md`.
 
 ## Agentens rolle

@@ -20,6 +20,7 @@ direkte til det du skal bruge:
 
 | Du vil … | Læs |
 |---|---|
+| se den aktuelle status og seneste sessioner | `../OVERBLIK.md`, `../TODO.md`, `log/2026-12-17-base-image-kernel.md`, `log/2026-12-16-flash-ny-boks.md` |
 | forstå ordene der bruges | `ordbog.md` |
 | stå med et problem og få det løst | `faeller.md` |
 | lave en ny boks fra bunden | `boksen/flash.md` |
@@ -28,11 +29,18 @@ direkte til det du skal bruge:
 | forstå grafikken og hvad der drillede | `grafik/hvorfor.md`, `grafik/gpu-historien.md` |
 | se hvad der skete hvornår | `log/` |
 
+**Aktuel status (17. dec 2026):** Den nye boks på `192.168.0.189` er
+provisioneret og accepteret med den rettede `wifi-retry-edidfix`-kernel;
+skærmen er stabil, og WebGL, fast-play, lyd og input virker. Et nyt
+`devuan/update_devuan.img` med samme kernel er bygget og verificeret, klar til
+flash. Se `log/2026-12-17-base-image-kernel.md` og
+`log/2026-12-16-flash-ny-boks.md`.
+
 **§-numrene er bevaret** fra de to store dokumenter, så gamle henvisninger
-stadig kan følges: `§1`–`§3` er `boksen/hardware.md`, `§4` og `§9`–`§10` er
-`boksen/flash.md`, `§5.1`–`§5.12` og `§6`–`§8` er `styresystemet/devuan.md`,
-og `§5.13`–`§5.15f` er `grafik/gpu-historien.md`. Fælderne fra håndbogen er
-`faeller.md`.
+stadig kan følges: `§1`–`§2` er `boksen/hardware.md` (plus boot-arkitekturen i
+`§3`), `§3`–`§4` og `§9`–`§11` er `boksen/flash.md`, `§5.1`–`§5.12` og
+`§6`–`§8` er `styresystemet/devuan.md`, og `§5.13`–`§5.15f` er
+`grafik/gpu-historien.md`. Fælderne fra håndbogen er `faeller.md`.
 
 ## 8. Hvis du vil vide mere
 

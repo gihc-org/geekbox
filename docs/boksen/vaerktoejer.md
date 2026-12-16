@@ -7,19 +7,26 @@
 | `devuan/01_build_rootfs.sh` | bygger Devuan-rodfilsystemet fra bunden |
 | `devuan/07_desktop_audio.sh` | skrivebord, lyd, bruger, tapet, overscan-opsætning |
 | `devuan/extra_packages.sh` | pakkelisten: firefox, sudo, rsyslog, locale m.m. |
-| `devuan/09_make_emmc_img.sh` | bygger imaget og sikrer alt det en boks ikke kan undvære |
-| `devuan/testflash.sh` | bygger + flasher, med pause til loader-tilstand |
+| `devuan/09_make_emmc_img.sh` | bygger base-imaget med Devuan-rootfs, parameter, udev-regler og `wifi-retry-edidfix`-kernen via `repack_rkfw.py` |
+| `devuan/repack_rkfw.py` | strømmende RKFW-repacker: erstatter entries og opdaterer offsets, størrelser, 2 KiB-blokantal, RKAF `crc32_rk` og MD5 |
+| `devuan/crc32_rk_host.c` | lille host-hjælper til Rockchips `crc32_rk`, kompileres on demand af `repack_rkfw.py` |
+| `devuan/testflash.sh` | bygger + flasher, med pause til loader-tilstand; intet separat `DI -b`-trin |
 | `devuan/find_box.sh` | finder GeekBoxe på netværket; nyere images har stabil MAC/IP, mens ældre boots kan skifte |
 | `devuan/box.sh` | ssh/scp-wrapper med eksplicitte options til en valgt `BOXIP` |
 | `devuan/clock_sync.sh` | gendanner/opdaterer tiden via gatewayens HTTP-`Date` uden DNS; installeres som `/usr/local/sbin/geekbox-clock-sync` |
 | `devuan/chrony-geekbox.sources` | numeriske NTP-kilder til chrony; `09` sætter samtidig `_chrony` til primær GID `3003/inet` |
-| `devuan/gpu/export_game_kit.sh` | eksporterer GPU-platform, Firefox-shims, hjælpescripts og minimal spilprofil fra en kendt god boks |
-| `devuan/gpu/provision_game_box.sh` | installerer GPU-systemimage og den eksporterede game-runtime på en nyflashet boks |
+| `devuan/gpu/export_game_kit.sh` | eksporterer GPU-platform, Firefox-shims, udev-regler, hjælpescripts og minimal spilprofil fra en kendt god boks |
+| `devuan/gpu/provision_game_box.sh` | installerer GPU-systemimage, udev-regler, `video/tty/inet`-grupper og den eksporterede game-runtime på en nyflashet boks |
 | `devuan/08_network_manager.sh` | NetworkManager på et **SD-kort** i læseren, og migrering af kendte wifi-netværk. eMMC-flowet får NM via `extra_packages.sh` + `09` |
-| `devuan/emmc_first_boot.sh` | swapfil på 2 GB efter flash |
+| `devuan/emmc_first_boot.sh` | idempotent fallback til resize2fs og 2 GB swap på ældre images; nye images klarer begge dele via `myinit.sh` |
 | `devuan/fb_overscan.py` | skrumper billedet, så fjernsynets beskæring ikke rammer noget |
 | `devuan/patch_uboot_logo.py` | ændrer DT-flag i imaget (til eksperimenter) |
 | `devuan/rollback.sh` | ruller DTB-flaget tilbage og flasher, hvis en boks ikke booter |
+
+GPU-udev-reglerne ligger i `devuan/gpu/udev/99-*-webgl.rules` og sikrer
+`console` (root:tty 0660) samt `ion`, `video_state`, `pvr_sync` og `pvrsrvkm`
+(root:video 0660). De indbygges af `09`, installeres af `gpu_setup.sh` og
+provisioneringen og medtages i kittet fra `export_game_kit.sh`.
 
 ## 6.1 FPS- og cyan-scene-måleværktøjer
 

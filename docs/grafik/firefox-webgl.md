@@ -1,5 +1,13 @@
 # Browser-vejene: hvordan GPU'en kommer ind i en browser
 
+> **Status 17. dec 2026:** Dette er den oprindelige analyse og plan fra august
+> 2026. Løsningen med `eglplatform_x11`, Firefox-shims og proxy er nu
+> implementeret, og Subway Surfers er accepteret i 960x540 på den nye boks. Se
+> `OVERBLIK.md`, `docs/log/2026-12-16-flash-ny-boks.md` og
+> `docs/log/2026-12-17-base-image-kernel.md`. Vurderingerne nedenfor — fx at
+> Chromium/SwiftShader skulle være den eneste vej — beskriver den historiske
+> situation.
+
 Spørgsmålet der startede dokumentet: *"Vil det være en uoverkommelig opgave at forke
 Firefox og få den til at tale med vores GPU-stak?"* Svaret er nej — men arbejdet
 ligger næsten alle andre steder end i Firefox' egen kode. Dette dokument samler

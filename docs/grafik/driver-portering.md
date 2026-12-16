@@ -1,7 +1,7 @@
 # Hvorfor er det så svært at porte 3.10-vendordrivere til en mainline-kernel?
 
 Dette dokument forklarer baggrunden for den vigtigste arkitektoniske beslutning i
-projektet (se docs/boksen/hardware.md §2: vendor-kernel + nyt userland). Det besvarer to
+projektet (se docs/boksen/hardware.md §2: genbygget 3.10-kernel + nyt userland). Det besvarer to
 spørgsmål:
 
 1. Hvad betyder det, at "Linux-kernens interne ABI ikke er stabil"?

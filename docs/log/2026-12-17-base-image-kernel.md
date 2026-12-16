@@ -70,6 +70,10 @@ Den nye boot-entry er 30.605.312 byte (14.944 2 KiB-blokke), og
 - [afventer] Et valgt base-image skal flashes i loader-tilstand og
   accepttestes. Den nuværende nye boks på `192.168.0.189` virker allerede;
   en reflash af den vil rydde rootfs og kræve ny provisioning. (00:25)
+- [udført] Den aktive dokumentation er afstemt med fundene fra 16.-17. dec:
+  skærmforløb, DNS/WiFi-hændelsen, EDID-forklaringen, kernebyg, flashfælden,
+  udev/tty/IMGegl, lydruntime og det nye base-image-flow. Ældre SD- og
+  augustafsnit er bevaret og markeret som historik. (00:28)
 
 ## Næste skridt
 

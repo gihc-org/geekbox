@@ -4,13 +4,20 @@ Den kronologiske, tekniske fremstilling: målinger, blindgyder og de
 præcise kommandoer. Vil du have fortællingen i hverdagssprog, læs
 `hvorfor.md` i stedet.
 
+> **OPDATERING (17. dec 2026):** Subway Surfers er nu spilbart i Firefox på
+> DDK 1.5-stakken og er accepteret i 960x540 på den nye boks. Kernel,
+> udev/tty-rettelser og EDID-fallback er i det nye base-image; se
+> `OVERBLIK.md`, `docs/log/2026-12-16-flash-ny-boks.md` og
+> `docs/log/2026-12-17-base-image-kernel.md`. De ældre statusafsnit nedenfor
+> er bevaret som historik.
+
 ### 5.13 WebGL: browseren er frisk — grafikstakken er lukket (aug 2026)
 
 **OPDATERING (26. aug 2026): LØST — se §5.15.** DDK 1.5@3830101 kører nu (genbygget
 3.10-kernel + 1.5-KM `.ko` + 1.5-UM), så Firefox WebGL virker (GL_VERSION "OpenGL
 ES 3.1 build 1.5@3830101", draw_buffers OK). Dette afsnit er den historiske
-analyse fra før kernel-rebuild-vejen. Subway Surfers er stadig blokeret på et
-præsentationslag (gralloc-lock i GPU-processen) — se
+analyse fra før kernel-rebuild-vejen. På dette tidspunkt var Subway Surfers
+stadig blokeret på et præsentationslag (gralloc-lock i GPU-processen) — se
 `docs/log/2026-08-26-ddk15-komplet-handover.md`.
 
 Webspil melder "browseren understøtter ikke WebGL" i firefox-esr. Det er hverken
@@ -91,7 +98,8 @@ i pædagogisk form: docs/faeller.md fælde 17.
 3.10-kernel (PVR fra + TRACING + VT + compat-403-fix) + 1.5-KM `.ko` + 1.5-UM
 (32-bit) + 64-bit pvrsrvctl + frisk 6.0-libc. Verificeret: `shader_ext_test`
 draw_buffers OK (ES2+ES3), Firefox WebGL OK, GL_VERSION = "OpenGL ES 3.1 build
-1.5@3830101". **Subway Surfers er dog stadig blokeret:** shader-blokaderne
+1.5@3830101". **På dette tidspunkt var Subway Surfers stadig blokeret:**
+shader-blokaderne
 (GL_EXT_frag_depth-probe + WebRender `cs_blur` heltals-varying) er LØST via
 shader-omskrivning (eglGetProcAddress-hooks i `egl_proxy.c`), men præsentationen
 til skærmen fejler — gralloc-lock EINVAL i Firefox' GPU-proces (processpecifik

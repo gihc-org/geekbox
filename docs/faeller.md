@@ -411,6 +411,12 @@ GL_EXT_draw_buffers (ES2+ES3), og Firefox WebGL virker (GL_VERSION "OpenGL ES 3.
 build 1.5@3830101"). Resten af fælden er den historiske baggrund. Se §5.15 +
 fælde 26-31 for de nye fælder.
 
+**Endelig status (17. dec 2026):** Firefox WebGL og Subway Surfers virker på den
+nye boks med 262 MB-runtime, udev/tty-regler og `wifi-retry-edidfix`-kernen;
+accepttesten gav `FAST-PLAY KLAR: 960x540`, synligt spil, lyd og input. Se
+fælde 75-77 og `docs/log/2026-12-16-flash-ny-boks.md`. Afsnittene nedenfor om
+blokerede browser- og WebGL-veje er historik fra juli-august 2026.
+
 **Du ser:** et webspil melder "browseren understøtter ikke WebGL". Firefox er ny
 (140-esr) og har ikke slået WebGL fra i indstillingerne. Alligevel nægter den.
 
@@ -1431,6 +1437,11 @@ som nødomgåelse.
 fjernes ved kabeltab, og DHCP startes igen ved kabelretur. `09` tilføjer
 også `127.0.1.1 geekbox` til `/etc/hosts`.
 
+**Bekræftet 16. dec 2026:** Da den gode boks igen blev testet sammen med den
+nye, var den gamle `eth0`-adresse væk. Et `ping gnu.org` gav en midlertidig
+navneopslagsfejl, som forsvandt efter WiFi blev afbrudt og genopkoblet; begge
+bokse var derefter synlige på netværket.
+
 ### Fælde 73: bcmdhd giver op efter ét SDIO-power-up-forsøg
 Målt 26. nov 2026. AP6354 blev tændt, men `mmc2` svarede ikke på `CMD52`
 (`ETIMEDOUT`, `-110`). `bcmdhd` havde:
@@ -1460,6 +1471,108 @@ Brug kildens komplette `system.img` og GPU-biblioteker, og sammenlign SHA-256
 før installation. `gpu_setup.sh` foretrækker nu `source-cache`, men store
 filer skal overføres komprimeret og hash-verificeres, fordi en direkte
 262 MB `scp` blev korrupt med samme størrelse.
+
+### Fælde 75: Manglende udev-regler og tty-gruppe giver WebGL-fejl
+Målt 16. dec 2026 på den nye boks. `GETCONTEXT ... type=webgl` gav `NULL`, og
+Firefox loggede `FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS` og
+`glxtest: ManageChildProcess failed`. `machybrisegl` skrev også
+`Couldn't get a file descriptor referring to the console`.
+
+`ls -l /dev/console /dev/ion /dev/video_state /dev/pvr_sync /dev/pvrsrvkm`
+viste `root:root 0600`, og `id kristian` manglede gruppen `tty`. Den gode boks
+havde fem udev-regler og `tty`-gruppen, men de var håndtilføjede og var ikke
+kommet med i base-image eller provisioning.
+
+**Fix:** reglerne ligger nu i `devuan/gpu/udev/99-*-webgl.rules`:
+
+```text
+console                   root:tty   0660
+ion, video_state          root:video 0660
+pvr_sync, pvrsrvkm        root:video 0660
+```
+
+De indbygges af `09`, installeres af `gpu_setup.sh` og provisioneringen og
+medtages i kittet fra `export_game_kit.sh`; `07`, `09` og
+`provision_game_box.sh` sikrer `kristian` i `video,tty,inet`.
+`start_game_all.sh` har et idempotent rettighedsnet som ekstra værn.
+
+### Fælde 76: Gammel IMGegl-bind-mount fra 198 MB-imaget ødelagde WebGL
+Målt 16. dec 2026. Efter udev/tty-fixet fejlede WebGL stadig, og launcher-loggen
+viste, at `start_game_all.sh` patchede IMGegl. `mount | grep IMGegl` viste et
+bind-mount på den nye boks, men ikke på den gode.
+
+`/root/libIMGegl.orig` var en rest fra det tidligere 198 MB
+`vendor_root`-image. Launcheren brugte den til at bind-mounte en gammel patchet
+`libIMGegl.so` (`6450e2…`) oven på det nye 262 MB kilde-images egen fil
+(`6718ee…`). Den gode boks brugte imagets egen fil uden bind-mount og virkede.
+
+**Fix:** IMGegl-patchning og bind-mount er fjernet fra `start_game_all.sh`.
+Kun Android-`libEGL.so` bind-api-lappen er tilbage. Efter genstart og
+afmontering af den gamle mount gav Firefox `GETCONTEXT ... type=webgl result=OK`
+og `FAST-PLAY KLAR: 960x540`.
+
+### Fælde 77: EDID-headerfejl blev maskeret som SUCCESS — DVI og rystelser
+Målt 16. dec 2026. Skærmen stod i 1920x1080/60, men hele billedet vibrerede
+i små bølger, også på et stille skrivebord uden Firefox. `fbset` og
+VOP-skaleringen var korrekte; overscan-testen ændrede intet.
+
+`dmesg` viste `[EDID] check header error`, `no CEA video mode parsed` og
+`sucess output DVI`. Den gode boks læste gyldig Samsung-EDID og kørte HDMI.
+Efter omstikning af HDMI-kabel og TV-indgang virkede både det oprindelige kabel
+og begge indgange uden rystelser, men efter reboot kom fejlen igen — kablet var
+altså ikke rodårsagen.
+
+I `drivers/video/rockchip/hdmi/rockchip-hdmi-edid.c` returnerede
+`hdmi_edid_parse_base()` altid `SUCCESS` ved header-/checksumfejl, fordi
+betingelsen `extend_num < 1 && extend_num > 4` er ulogisk. Dermed blev de tre
+genforsøg i `hdmi_wq_parse_edid()` og driverens tilsigtede HDMI-fallback i
+`hdmi_ouputmode_select()` sprunget over; `sink_hdmi` forblev 0, og DVI blev valgt.
+
+**Fix:** fejlen returneres nu korrekt. `build_kernel.sh` patcher kilden, og
+`out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img` indeholder både
+WiFi-retry og EDID-fallback. Ved boot fejler EDID fortsat tre gange, men
+driveren logger `EDID error, assume sink as HDMI` og `sucess output HDMI`.
+Skærmen er stabil, og base-imaget indeholder nu denne kernel.
+
+### Fælde 78: `upgrade_tool` v1.23 har en 100-byte stibuffer
+Målt 16. dec 2026. `upgrade_tool DI -b` med en absolut billedsti på 108 tegn gav
+`*** buffer overflow detected ***` i `upgrade_tool` og ingen flashning.
+
+Binæren er den rigtige v1.23 og matcher arkivets SHA-256
+`ad584e6125...`; v1.39 er Windows-værktøjet, og moderne Linux-værktøjer
+fejler med `Check Chip Fail` mod RK3368. Fejlen er i
+`handle_command()` (`main.cpp:3370`), som kopierer billedstien med
+`__strcpy_chk` til en 100-byte buffer.
+
+**Fix:** kør fra repo-roden med en relativ billedsti under 100 tegn:
+
+```bash
+sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
+  uf devuan/update_devuan.img
+```
+
+### Fælde 79: Kernelbyg på Debian 13 med 2 kerner og `/tmp` som tmpfs
+Målt 17. dec 2026. `gcc-9-aarch64-linux-gnu` findes ikke i Debian 13
+(Trixie). En bygning i `/tmp` fyldte den 1,9 GB store tmpfs, og `-j8` på en
+2-kernet maskine oversubscribed CPU'en.
+
+**Fix:** brug `gcc-12-aarch64-linux-gnu`, og lad `build_kernel.sh` bygge i
+`devuan/gpu/kernelbuild/work/<mode>` med `JOBS=$(nproc)`. Host-`cc` bruges
+desuden til at kompilere `devuan/crc32_rk_host.c` under RKFW-repakningen.
+
+### Fælde 80: Manuel `pactl` uden `XDG_RUNTIME_DIR` autospawner en ekstra PulseAudio
+Målt 16. dec 2026. Efter en manuel `pactl info` fra SSH fejlede
+`ensure_audio.sh` med `en ukendt PulseAudio-proces overlevede stop`, og
+`pactl` viste `Default Sink: auto_null`.
+
+Årsagen var, at den manuelle test manglede `XDG_RUNTIME_DIR=/run/user/1000`.
+PulseAudio autospawnede derfor en ekstra server i `/tmp/pulse-...` med moderne
+libasound og `auto_null`, mens den rigtige server på `/run/user/1000` stadig
+brugte `/opt/alsa-da` og `alsa_output.dmixer`.
+
+**Fix:** sæt altid `XDG_RUNTIME_DIR=/run/user/1000` i manuelle
+PulseAudio-kommandoer som `kristian`, og fjern kun den ekstra PID. Bekræft
+den rigtige sink med `pactl list sinks short` under den korrekte runtime-sti.
 
 ---
 

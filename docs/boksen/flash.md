@@ -16,12 +16,13 @@ sudo devuan/testflash.sh
 #    hold update-knappen → strøm på → slip. Tryk så ENTER i scriptet.
 #    Det tjekker selv at boksen er synlig på USB, og siger til hvis den ikke er.
 
-# 4. tag strømmen af og på. Find boksen, og lav swapfilen:
+# 4. tag strømmen af og på. Find boksen og kontrollér disk/swap. myinit udvider
+#    selv rootfs og laver 2 GB swapfil ved første boot:
 devuan/find_box.sh
-ssh -i ~/.ssh/geekbox_key root@<ip> 'bash -s' < devuan/emmc_first_boot.sh
+ssh -i ~/.ssh/geekbox_key root@<ip> 'df -h /; free -h; cat /proc/swaps'
 ```
 
-Skærmen er sort de første 15-30 sekunder. Det er normalt — der er ikke noget boot-logo.
+Skærmen kan være sort de første 15-30 sekunder.
 
 **Sådan ser en rigtig boot ud:** blåt LXDE-tapet, en grå bjælke i bunden med startmenu til
 venstre og ur til højre. Firefox ligger i menuen og kan spille YouTube med lyd.
@@ -51,6 +52,12 @@ sudo upgrade_tool uf Geekbox_Lubuntu_V160309/update.img
 `DB`/`RD`/`TD`. `RL/WL` svarede "not supported" i Loader-tilstand. Men **`DI -p`**
 flasher parameteren — og forventer den som **ren tekstfil** (den binære PARM-fil
 afvises med "parameter is invalid"). Gendannelse altid mulig: `UF` med update.img.
+
+**Stibuffer-fælde:** v1.23 kopierer billedstien til en fast 100-byte buffer i
+`handle_command()`. En absolut sti på 108 tegn gav `*** buffer overflow detected ***`
+før flashning. Kør derfor fra repo-roden med en relativ billedsti, fx
+`uf devuan/update_devuan.img` eller `DI -b devuan/gpu/kernelbuild/out/...`.
+Se også `README.md` og fælde 78 i `docs/faeller.md`.
 
 ## 9. eMMC-migration (aug 2026)
 
@@ -105,6 +112,11 @@ Resultat: ~47s → ~15-18s. (Ligger også i script 01 til fremtidige kort.)
 ```
 
 ## 10. eMMC-flash direkte fra PC — boks 2 (aug 2026)
+
+> **Historisk metode:** Dette afsnit beskriver august 2026-metoden, hvor
+> rootfs, parameter og bootfil passede ind i de eksisterende entry-størrelser,
+> så offsets og headere var uændrede. Siden 16.-17. dec 2026 indbygger `09` en
+> større genbygget kernel og repakker RKFW med `repack_rkfw.py`; se §11.
 
 Boks 2 blev flashet helt fra laptopen (i modsætning til boks 1's SD-omvej i §9).
 Boksen var i loader-tilstand, og metoden er nu scriptet.
@@ -225,10 +237,11 @@ en kørende boks — se fælde 1.
    med at blive efter-verificeret (samme python-logik, standalone) uden genbygning.
    Fix: hashing i 8 MiB-bidder, konstant lavt hukommelsesforbrug.
 
-### Efter første eMMC-boot (boks 2+3, over ssh)
+### Efter første eMMC-boot (historisk manuel vej; nu automatisk via myinit)
 
-Kør `devuan/emmc_first_boot.sh` på boksen (pipes ind over ssh, kører som root,
-idempotent) — den udfører begge efter-trin:
+`myinit.sh` udvider nu selv filsystemet og opretter 2 GB swapfil ved første
+boot. `devuan/emmc_first_boot.sh` bevares som en idempotent fallback til ældre
+images og kan køres over ssh:
 
 ```bash
 ssh -i ~/.ssh/geekbox_key root@<IP> 'bash -s' < devuan/emmc_first_boot.sh
@@ -241,7 +254,8 @@ Swapfilen kan ikke bages ind i `update_devuan.img`: 09 bygger rootfs-imaget med
 præcis samme størrelse som originalens `Image/rootfs.img` (~1,4 GB), og
 filsystemet er kun 1,4 GB stort indtil resize2fs efter første boot — en 2 GB
 swapfil kan hverken ligge i imaget eller oprettes før udvidelsen. Uden swap
-crasher boksen under tunge apps (firefox), så trinnet er ikke valgfrit.
+dør tunge apps (Firefox) under hukommelsespres; derfor klarer `myinit` både
+udvidelsen og swapfilen automatisk.
 
 - **Hvis første boot efter flash kun viser sort skærm med musmarkør:** løst aug 2026, og
   årsagen var to trivielle ting oven i hinanden — ikke displayet, som hele tiden tegnede
@@ -261,7 +275,8 @@ Booter Devuan fra eMMC: netværk via DHCP, desktop med korrekte farver og stabil
 billede. Det observerede "blinken" (panel→sort→panel i loop) var den fysiske
 HDMI-forbindelse: kernellen registrerede ingen gentagne HDMI-hændelser, kun én
 EDID-læsefejl ved boot — signalet droppede på vej til TV'et. Løst ved at skifte
-HDMI-stik/ledning. Ikke software.
+HDMI-stik/ledning. Ikke software. Den anderledes, vedvarende rystelse 16. dec
+2026 skyldtes derimod EDID-parserfejlen og DVI-fallback, se fælde 77.
 
 ### Status boks 3 (aug 2026)
 
@@ -283,6 +298,14 @@ første boot.
    sudo devuan/testflash.sh
    ```
 
+   Det allerede byggede `devuan/update_devuan.img` kan også flashes direkte
+   uden genbygning. Brug en relativ billedsti på under 100 tegn:
+
+   ```bash
+   sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
+     uf devuan/update_devuan.img
+   ```
+
 2. Start boksen og find dens IP:
 
    ```bash
@@ -301,7 +324,7 @@ første boot.
    ældre base-image uden denne kernel kan bootpartitionen opdateres separat
    med `upgrade_tool DI -b` (relativ sti), men et nyt `UF` af det aktuelle
    base-image gør det ikke nødvendigt. Ved mistænkelig boot kan hele basen
-   flashes igen med `UF`.
+   flashes igen med `UF`. Hold altid billedstien under 100 tegn.
 
 4. Installer den kendte spilruntime fra en fungerende boks:
 

@@ -4,6 +4,13 @@ Kort over hvad der ligger HVOR på boksen, og hvordan man kører en GPU-session.
 Historien og beviserne: docs/grafik/gpu-historien.md §5.13-5.15. Hverdagssprog-versionen:
 `docs/grafik/hvorfor.md`.
 
+> **Opdateret 17. dec 2026:** Det nuværende base-image og den nye boks bruger
+> den fulde 262 MB `source-cache/system.img`, udev-reglerne i
+> `devuan/gpu/udev/` og `wifi-retry-edidfix`-kernen. Operationskortet nedenfor
+> beskriver den ældre boks 1/august-opsætning og skal læses som historik;
+> se `docs/log/2026-12-16-flash-ny-boks.md` og
+> `docs/log/2026-12-17-base-image-kernel.md` for nuværende status.
+
 ## Boksens runtime-layout (boks 1, aug 2026)
 
 | Sti | Indhold |

@@ -5,8 +5,8 @@
 Læs den her først. Resten af dokumentet bruger ordene uden at forklare dem igen.
 
 **Kerne (kernel).** Linux' inderste del. Den taler direkte med hardwaren. Vores er
-producentens egen "vendor-kerne" 3.10 — gammel, men den eneste der har drivere til
-chippen. Alt andet på boksen er moderne.
+en genbygget 3.10-kernel ud fra producentens egen kilde — gammel, men den eneste
+der har drivere til chippen. Alt andet på boksen er moderne.
 
 **Driver.** Den del af kernen der styrer et bestemt stykke hardware, fx grafikchippen.
 
@@ -47,11 +47,10 @@ billedet ud af HDMI'en. Det er VOP'en der viser vores skrivebord — ikke GPU'en
 den renderer kun ind i buffere, når et program beder om det gennem hele driver-stakken —
 kernel-driver + proprietære blobs + integration mod skærmen. Stakken kører faktisk nu:
 blobs'ene er hentet fra dualOS-imaget og kører i deres egen lille Android-hal via
-libhybris (docs/grafik/gpu-historien.md §5.15). WebGL virker alligevel ikke — browseren vil kun gennem den
-moderne dør (KMS/DRI), som kernen ikke har (fælde 16). Siden 24. aug 2026 findes
-der dog en EGL-omvej (`eglplatform_x11`): Firefox' GL-probe er grøn, men hele
-browseren blokerer stadig på WebRenders GPU-kontekst — se fælde 23 og
-`docs/log/2026-08-24-firefox-webcl.md`.
+libhybris (docs/grafik/gpu-historien.md §5.15). Efter at `eglplatform_x11` og
+Firefox-shimene kom på plads, virker WebGL og Subway Surfers i Firefox ved
+960x540. Den ældre blokade uden KMS/DRI og de første EGL-forsøg er historik i
+fælde 16 og 23-35 samt `docs/log/2026-12-16-flash-ny-boks.md`.
 
 **KMS/DRM og DRI.** Den moderne vej, grafikprogrammer får billeder på skærmen ad.
 Kræver kernens KMS-grænseflade (`/dev/dri`) og en X-driver der bruger den. Vendor-kernen

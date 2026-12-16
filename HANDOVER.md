@@ -1,3 +1,8 @@
+> **Historisk handover (2. okt 2026, Chromium-sporet — parkeret 4. nov 2026).**
+> Den aktive handover står i `TODO.md`, `OVERBLIK.md` og
+> `docs/log/2026-12-17-base-image-kernel.md`. Resten af denne fil bevares som
+> historik.
+
 Start med at læse `docs/log/2026-10-01-chromium-fps.md` (HELE notatet — der er
 to sessioner i samme fil: "Status i ét blik" for begge, "Aftaler og
 beslutninger", "Opfølgning ~00:35" og "Opfølgning 2"), Chromium-afsnittet i
