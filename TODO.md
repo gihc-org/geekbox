@@ -524,8 +524,26 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   også rettet. Brugeren har bekræftet accepttesten: spillet er synligt og
   spilbart, lyden virker, og input reagerer som forventet. Detaljer:
   `docs/log/2026-12-16-flash-ny-boks.md`.
-- **God start i en ny session (ny boks stabil og base-image, 16. dec 2026)
+- **God start i en ny session (base-image med rettet kernel, 17. dec 2026)
   — NUVÆRENDE:**
+  *"Læs `docs/log/2026-12-17-base-image-kernel.md` (HELE notatet),
+  `docs/log/2026-12-16-flash-ny-boks.md`, `docs/boksen/flash.md` §11 og
+  `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`.
+
+  STATUS 17. dec 2026 ~00:13: Tidligere arbejde er committet som `4d9aeeb`.
+  Base-image-flowet er integreret: `09_make_emmc_img.sh` indbygger den rettede
+  `wifi-retry-edidfix`-kernel via `repack_rkfw.py`, og alle offsets,
+  entrystørrelser, blokantal, RKAF `crc32_rk` og MD5 opdateres. Repakkeren er
+  testet byte-identisk uden erstatninger og med et fuldt 1,5 GB testimage med
+  ny kernel.
+
+  NÆSTE: kør `sudo devuan/09_make_emmc_img.sh` (kræver brugerens
+  sudo-adgangskode), verificér det færdige `devuan/update_devuan.img`, og
+  flash/accepttest derefter et nyt base-image. FÆLDER: `upgrade_tool` v1.23
+  har en fast 100-byte stibuffer — brug relativ billedsti; host-GCC (`cc`)
+  kræves til `crc32_rk`-hjælperen."*
+- **God start i en ny session (ny boks stabil og base-image, 16. dec 2026)
+  — TIDLIGERE:**
   *"Læs `docs/log/2026-12-16-flash-ny-boks.md` (HELE notatet), `README.md`
   afsnittet om `upgrade_tool` v1.23, `docs/boksen/flash.md` §11 og
   `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`;

@@ -1,9 +1,10 @@
 #!/bin/bash
-# testflash.sh — bygger og flasher et image til at teste overscan-fixet.
+# testflash.sh — bygger og flasher et nyt base-image.
 #
-# Bygger UDEN DTB-ændring (DTB_PATCH=none), så boot-kæden er byte-identisk med den
-# der virker. Det er kun rootfs'en der er ny: fb_overscan.py + autostart-linjen,
-# tapet-symlinket og den aktuelle myinit.sh.
+# Bygger UDEN DTB-ændring (DTB_PATCH=none). 09 indbygger den rettede 3.10-kernel
+# (WiFi-retry + clone3/compat + EDID-fallback) sammen med den aktuelle Devuan-
+# rootfs, parameteren, myinit/tidsfix og udev-reglerne. Der er derfor ikke
+# længere et separat DI -b-trin efter UF.
 #
 # Boksen skal være i loader-tilstand NÅR FLASHNINGEN STARTER — scriptet siger til
 # og venter på ENTER inden da:

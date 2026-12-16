@@ -118,8 +118,8 @@ test "$(stat -c "%u:%g:%a" /usr/lib/dbus-1.0/dbus-daemon-launch-helper)" = \
 if ! lsmod | grep -q "^pvrsrvkm"; then
     if ! insmod /root/pvrsrvkm_leddaz.ko; then
         echo "FEJL: GPU-modulet kan ikke loades på denne kernel." >&2
-        echo "Flash devuan/gpu/kernelbuild/out/clone3fix/ramfs-clone3fix.img" >&2
-        echo "med upgrade_tool DI -b, og kør derefter provisioning igen." >&2
+        echo "Flash den rettede kerne devuan/gpu/kernelbuild/out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img" >&2
+        echo "med upgrade_tool DI -b (relativ sti), eller flash et nyt base-image." >&2
         exit 1
     fi
 fi

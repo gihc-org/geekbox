@@ -69,11 +69,31 @@ med `package_bootimg.py`, og flash kun bootpartitionen med `DI -b`.
 Testet 26. nov 2026 på den kendte boks: WiFi-retry-kernen bootede med
 `Register interface [wlan0]` og `Firmware up`; WiFi-SSH virkede på
 `192.168.0.188`.
+
+### Aktuel base-image-kernel (17. dec 2026)
+
+Den aktuelle base-image-kernel er bygget som `wifi-retry-edidfix`:
+
+```bash
+WIFI_POWERUP_MAX_RETRY=1 WIFI_POWERUP_WAIT_MS=5000 \
+WIFI_TURNON_DELAY_MS=500 WIFI_TURNOFF_DELAY_MS=200 \
+CONFIG_SRC="$PWD/devuan/gpu/kernelbuild/out/wifi-retry.config" \
+  bash devuan/gpu/kernelbuild/build_kernel.sh wifi-retry-edidfix
+python3 devuan/gpu/kernelbuild/package_bootimg.py \
+  devuan/gpu/kernelbuild/out/wifi-retry-edidfix/Image \
+  extracted/Image/ramfs.img \
+  devuan/gpu/kernelbuild/out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img
+```
+
+`09_make_emmc_img.sh` bruger denne bootfil som standard (`KERNEL_BOOT`) og
+indbygger den i `update_devuan.img` via `repack_rkfw.py`. Dermed indeholder
+et nyt `UF`-flash både WiFi-retry, clone3/compat og EDID-fallback.
+
 - MiniLoader understøtter også fuld SD-boot (ID-block @ sector 64, FW @ 8192) —
   eksperiment (ufarligt, kun SD-skrivning), hvis vi vil undgå eMMC-flash.
 
 ## Fælder løst i build-scriptet
 
-- `scripts/gcc-wrapper.py` (python2 + -Werror-politik) fjernes — bygger med gcc-9.
+- `scripts/gcc-wrapper.py` (python2 + -Werror-politik) fjernes — bygger med GCC 12.
 - dtc shipped-filer: `YYLTYPE yylloc` duplikat-definition → lexer patchet til extern.
 - kconfig genererede filer findes som `.c_shipped` → ingen bison/flex-regenerering.

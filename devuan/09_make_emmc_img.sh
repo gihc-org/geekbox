@@ -1,18 +1,15 @@
 #!/bin/bash
 # 09: Bygger devuan/update_devuan.img — en update.img hvor Lubuntu-rootfs'en er
-# udskiftet med Devuan-rootfs'en (fra 01+06+07), parameteren med vores egen
-# (root=/dev/mmcblk0p6 + init=/root/myinit.sh) og eventuelt en valgt DTB-patch,
-# klar til at flashe boksens eMMC
-# direkte fra PC'en i loader-tilstand:  upgrade_tool UF devuan/update_devuan.img
-# — derefter er alt klart; ingen DI -p, SD-kort eller dd-omvej nødvendig.
+# udskiftet med Devuan-rootfs'en (fra 01+06+07), boot-imaget med den rettede
+# 3.10-kernel (WiFi-retry + EDID-fallback), parameteren med vores egen
+# (root=/dev/mmcblk0p6 + init=/root/myinit.sh) og eventuelt en valgt DTB-patch.
+# Klar til at flashe boksens eMMC direkte fra PC'en i loader-tilstand med
+# upgrade_tool UF — ingen DI -b/-p, SD-kort eller dd-omvej nødvendig.
 #
-# Metoden er et "in-place patch": den nye rootfs laves PRÆCIS lige så stor som
-# originalens Image/rootfs.img og dd'es ind på dens offset, parameter-blobben
-# (PARM+crc32_rk, bygget af make_parm_bin.py) skrives inden for parameter-entryens
-# eksisterende størrelse (nul-paddet), og DTB-patchen skifter ét FDT-ord i
-# Image/ramfs.img og Image/resource.img. Dermed er alle headere, offsets og
-# størrelser i image-filen uændrede, og UF ser en struktur der er byte-identisk
-# med den originale update.img — kun fire entry'ers indhold skifter.
+# Image/ramfs.img er større end originalen (27,44 MiB mod 32 MiB-partitionen).
+# Derfor bruges repack_rkfw.py: alle offsets efter boot-entryen flyttes,
+# entrystørrelser/2KiB-blokantal, RKFW/RKAF-størrelser, crc32_rk og MD5
+# genberegnes. Resten af indholdet kopieres byte-identisk.
 #
 # Kræver at 01+06+07 er kørt. Kør: sudo devuan/09_make_emmc_img.sh
 set -euo pipefail
@@ -26,10 +23,24 @@ ROOTFS=$PROJ/devuan/rootfs
 ORIG=$PROJ/Geekbox_Lubuntu_V160309/Geekbox_Lubuntu_V160309/update.img
 OUT=$PROJ/devuan/update_devuan.img
 ROOTIMG=$PROJ/devuan/rootfs_devuan.img
+KERNEL_BOOT=${KERNEL_BOOT:-$PROJ/devuan/gpu/kernelbuild/out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img}
 
 [ "$(id -u)" = 0 ] || { echo "FEJL: kør med sudo ($ROOTFS er root-ejet)"; exit 1; }
 [ -f "$ROOTFS/root/myinit.sh" ] || { echo "FEJL: $ROOTFS ufuldstændig (mangler root/myinit.sh) — kør 01+06 først"; exit 1; }
 [ -d "$ROOTFS/etc/pulse" ] || { echo "FEJL: desktop/lyd mangler i $ROOTFS — kør 07 først"; exit 1; }
+[ -f "$KERNEL_BOOT" ] || {
+    echo "FEJL: $KERNEL_BOOT mangler."
+    echo "Byg den rettede 3.10-kernel med devuan/gpu/kernelbuild/build_kernel.sh og pak"
+    echo "boot-imaget med package_bootimg.py, eller sæt KERNEL_BOOT=<fil>."
+    exit 1
+}
+python3 - "$KERNEL_BOOT" <<'PYEOF'
+import sys
+with open(sys.argv[1], 'rb') as f:
+    magic = f.read(8)
+if magic != b'ANDROID!':
+    sys.exit(f"FEJL: {sys.argv[1]} er ikke et Android bootimg (magic={magic!r})")
+PYEOF
 
 # Pakker der viste sig at mangle i ældre rootfs-byg (boks 2 fik dem efterinstalleret
 # direkte på p6 — uden dem ender en ny boks uden netværk/fb-korrektion; og uden
@@ -63,11 +74,11 @@ if [ -n "$missing" ]; then
 fi
 
 echo "== finder entry-offsets/størrelser i originalen =="
-while read -r _name _off _size; do
+while read -r _name _off _size _parts; do
     case "$_name" in
         Image/rootfs.img)   OFF=$_off;  SIZE=$_size;;
         parameter)          POFF=$_off; PSIZE=$_size;;
-        Image/ramfs.img)    BOFF=$_off; BSIZE=$_size;;
+        Image/ramfs.img)    BOFF=$_off; BSIZE=$_size; BPART=$_parts;;
         Image/resource.img) ROFF=$_off; RSIZE=$_size;;
     esac
 done < <(python3 - "$ORIG" <<'PYEOF'
@@ -86,8 +97,9 @@ for i in range(n):
     path = e[0x20:0x40].split(b'\0')[0].decode('latin1')
     off  = struct.unpack('<I', e[0x60:0x64])[0]
     size = struct.unpack('<I', e[0x6c:0x70])[0]
+    parts = struct.unpack('<I', e[0x5c:0x60])[0]
     if path in WANTED:
-        found[path] = (upd_off + off, size)
+        found[path] = (upd_off + off, size, parts)
 for want in WANTED:
     if want not in found:
         sys.exit(f"FEJL: fandt ikke {want} i imaget")
@@ -96,8 +108,14 @@ PYEOF
 )
 echo "   Image/rootfs.img:   offset=$OFF size=$SIZE"
 echo "   parameter:          offset=$POFF size=$PSIZE"
-echo "   Image/ramfs.img:    offset=$BOFF size=$BSIZE"
+echo "   Image/ramfs.img:    offset=$BOFF size=$BSIZE partition=$((BPART * 512))"
 echo "   Image/resource.img: offset=$ROFF size=$RSIZE"
+KBOOT_BYTES=$(stat -c %s "$KERNEL_BOOT")
+if [ "$KBOOT_BYTES" -gt "$((BPART * 512))" ]; then
+    echo "FEJL: KERNEL_BOOT er $KBOOT_BYTES byte; boot-partitionen er $((BPART * 512)) byte"
+    exit 1
+fi
+echo "   KERNEL_BOOT:        $KERNEL_BOOT ($KBOOT_BYTES byte)"
 
 echo "== fstab: root-label til linuxroot (eMMC-partitionens label) =="
 # Bemærk: ændrer devuan/rootfs/etc/fstab varigt. 01 genskriver den altid til
@@ -456,13 +474,9 @@ mkfs.ext4 -q -F -L linuxroot \
     -O has_journal,ext_attr,resize_inode,dir_index,filetype,extent,flex_bg,sparse_super,large_file,huge_file,uninit_bg,dir_nlink,extra_isize,^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file \
     -d "$ROOTFS" "$ROOTIMG"
 
-echo "== kopierer update.img og patcher rootfs-regionen in-place =="
-cp "$ORIG" "$OUT"
-dd if="$ROOTIMG" of="$OUT" bs=1M oflag=seek_bytes seek="$OFF" conv=notrunc status=none
-
 echo "== bager eMMC-parameteren ind i imaget =="
 # Byg binær PARM (PARM + længde + tekst + crc32_rk) ud af tekstfilen.
-# Blobben skal være <= parameter-entryens størrelse; resten nul-paddes.
+# Blobben skal være <= parameter-entryens størrelse; repack_rkfw.py nul-padder.
 PARMBIN=$PROJ/devuan/parameter_emmc.bin
 (cd "$PROJ" && python3 devuan/make_parm_bin.py devuan/parameter_emmc.txt devuan/parameter_emmc.bin)
 PARMBYTES=$(wc -c < "$PARMBIN")
@@ -471,17 +485,7 @@ if [ "$PARMBYTES" -gt "$PSIZE" ]; then
     echo "      forkort devuan/parameter_emmc.txt (fx fjern en kommentar-linje)"
     exit 1
 fi
-python3 - "$OUT" "$POFF" "$PSIZE" "$PARMBIN" <<'PYEOF'
-import sys
-img, poff, psize, binf = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-blob = open(binf, 'rb').read()
-blob = blob + b'\0' * (psize - len(blob))
-f = open(img, 'r+b')
-f.seek(poff)
-f.write(blob)
-f.close()
-print(f"  parameter: {psize} bytes @ offset {poff}")
-PYEOF
+echo "   parameter-blob: $PARMBYTES byte (entry-plads $PSIZE byte; nul-pad)"
 
 echo "== DTB-patch: $DTB_PATCH (begge kopier) =="
 # Formålet: få vendor-kernen til selv at programmere skærm-timingen. Uden en af disse
@@ -507,30 +511,64 @@ case "$DTB_PATCH" in
     none)   PATCHARGS=();;
     *)      echo "FEJL: DTB_PATCH skal være policy, logo eller none (er: $DTB_PATCH)"; exit 1;;
 esac
-dd if="$ORIG" of="$BOOTIMG" bs=1M iflag=skip_bytes,count_bytes skip="$BOFF" count="$BSIZE" status=none
+cp -f "$KERNEL_BOOT" "$BOOTIMG"
 dd if="$ORIG" of="$RESIMG"  bs=1M iflag=skip_bytes,count_bytes skip="$ROFF" count="$RSIZE" status=none
 if [ ${#PATCHARGS[@]} -gt 0 ]; then
     python3 "$PROJ/devuan/patch_uboot_logo.py" "$BOOTIMG" "${PATCHARGS[@]}"
     python3 "$PROJ/devuan/patch_uboot_logo.py" "$RESIMG"  "${PATCHARGS[@]}"
 fi
-dd if="$BOOTIMG" of="$OUT" bs=1M oflag=seek_bytes seek="$BOFF" conv=notrunc status=none
-dd if="$RESIMG"  of="$OUT" bs=1M oflag=seek_bytes seek="$ROFF" conv=notrunc status=none
+
+echo "== repakker RKFW med fast kernel, Devuan-rootfs og eMMC-parameter =="
+python3 "$PROJ/devuan/repack_rkfw.py" "$ORIG" "$OUT" \
+    --replace "Image/rootfs.img=$ROOTIMG" \
+    --replace "parameter=$PARMBIN" --preserve-size parameter \
+    --replace "Image/ramfs.img=$BOOTIMG" \
+    --replace "Image/resource.img=$RESIMG"
 sync
 
-echo "== verificerer det patchede image mod originalen =="
-# Alle entry'er undtagen de fire patchede skal være byte-identiske med
-# original-imaget; de patchede sammenlignes mod deres nye kilder.
-# Hashing sker i bidder — entry'erne er op til ~1.5 GB, og læses de ind hele
-# ad gangen (to kopier af rootfs samtidig) bliver processen OOM-dræbt.
-python3 - "$OUT" "$ORIG" "$ROOTIMG" "$PARMBIN" "$BOOTIMG" "$RESIMG" <<'PYEOF'
-import struct, sys, hashlib
-img, orig, rootimg, parmbin, bootimg, resimg = sys.argv[1:7]
+echo "== verificerer det repakkede image mod kilderne =="
+# Alle uændrede entries skal matche deres oprindelige indhold (nu på nye
+# offsets); de erstattede sammenlignes mod deres nye kilder.
+# Hashing sker i bidder — rootfs er ~1.5 GB.
+python3 - "$OUT" "$ORIG" "$ROOTIMG" "$PARMBIN" "$PSIZE" "$BOOTIMG" "$RESIMG" <<'PYEOF'
+import hashlib, os, struct, sys
+img, orig, rootimg, parmbin, psize_s, bootimg, resimg = sys.argv[1:8]
+psize = int(psize_s)
 PATCHED = {'Image/rootfs.img': rootimg, 'Image/ramfs.img': bootimg,
            'Image/resource.img': resimg}
 
 CHUNK = 8 * 1024 * 1024  # 8 MiB ad gangen — konstant, lavt hukommelsesforbrug
 
-def sha256_region(fobj, size):
+def u32(buf, off):
+    return struct.unpack_from('<I', buf, off)[0]
+
+def parse(path):
+    file_size = os.path.getsize(path)
+    f = open(path, 'rb')
+    hdr = f.read(0x66)
+    if hdr[:4] != b'RKFW':
+        sys.exit(f"FEJL: {path} er ikke et RKFW-image")
+    upd_off = u32(hdr, 0x21)
+    upd_size = u32(hdr, 0x25)
+    if upd_off + upd_size + 32 != file_size:
+        sys.exit(f"FEJL: {path}: RKFW-størrelser matcher ikke filen")
+    f.seek(upd_off)
+    rkaf = f.read(0x8c)
+    if rkaf[:4] != b'RKAF':
+        sys.exit(f"FEJL: {path}: RKAF-header mangler")
+    rkaf_size = u32(rkaf, 4)
+    if rkaf_size + 4 != upd_size:
+        sys.exit(f"FEJL: {path}: RKAF/RKFW-størrelser afviger")
+    n = u32(rkaf, 0x88)
+    entries = {}
+    for _ in range(n):
+        e = f.read(0x70)
+        name = e[0x20:0x40].split(b'\0')[0].decode('latin1')
+        entries[name] = (u32(e, 0x60), u32(e, 0x6c), u32(e, 0x68))
+    return f, upd_off, entries
+
+def sha256_region(fobj, offset, size):
+    fobj.seek(offset)
     h = hashlib.sha256()
     left = size
     while left > 0:
@@ -541,41 +579,76 @@ def sha256_region(fobj, size):
         left -= len(chunk)
     return h.hexdigest()
 
-f = open(img, 'rb')
-o = open(orig, 'rb')
-h = f.read(0x66)
-assert h[0:4] == b'RKFW'
-assert o.read(0x66) == h, "header afviger fra originalen"
-upd_off = struct.unpack('<I', h[0x21:0x25])[0]
-f.seek(upd_off + 0x88)
-n = struct.unpack('<I', f.read(4))[0]
+def sha256_file(path, expected_size):
+    actual = os.path.getsize(path)
+    if actual != expected_size:
+        sys.exit(f"FEJL: {path} er {actual} byte, ventede {expected_size}")
+    with open(path, 'rb') as f:
+        return sha256_region(f, 0, actual)
+
+f_img, upd_img, ent_img = parse(img)
+f_orig, upd_orig, ent_orig = parse(orig)
 ok = True
-for i in range(n):
-    f.seek(upd_off + 0x8c + i*0x70)
-    e = f.read(0x70)
-    path = e[0x20:0x40].split(b'\0')[0].decode('latin1')
-    off  = struct.unpack('<I', e[0x60:0x64])[0]
-    size = struct.unpack('<I', e[0x6c:0x70])[0]
+for path, (off, size, blocks) in ent_img.items():
     if path == 'RESERVED':
         continue  # tom pladsholder (backup-partitionen)
-    f.seek(upd_off + off)
-    h_img = sha256_region(f, size)
+    want_blocks = (size + 2047) // 2048
+    if blocks != want_blocks:
+        print(f"  FEJL {path}: blokantal {blocks}, ventede {want_blocks}")
+        ok = False
+        continue
+    if off % 0x800:
+        print(f"  FEJL {path}: offset {off:#x} er ikke 0x800-aligned")
+        ok = False
+        continue
+    h_img = sha256_region(f_img, upd_img + off, size)
     if path in PATCHED:
-        with open(PATCHED[path], 'rb') as r:
-            h_ref = sha256_region(r, size)
+        h_ref = sha256_file(PATCHED[path], size)
     elif path == 'parameter':
+        if size != psize:
+            print(f"  FEJL parameter: størrelse {size}, ventede {psize}")
+            ok = False
+            continue
         blob = open(parmbin, 'rb').read()
-        h_ref = hashlib.sha256(blob + b'\0' * (size - len(blob))).hexdigest()
+        if len(blob) > psize:
+            print(f"  FEJL parameter: blob er {len(blob)} byte")
+            ok = False
+            continue
+        h_ref = hashlib.sha256(blob + b'\0' * (psize - len(blob))).hexdigest()
     else:
-        o.seek(upd_off + off)
-        h_ref = sha256_region(o, size)
+        if path not in ent_orig:
+            print(f"  FEJL {path}: findes ikke i originalen")
+            ok = False
+            continue
+        orig_off, orig_size, _ = ent_orig[path]
+        if orig_size != size:
+            print(f"  FEJL {path}: størrelse {size}, originalen {orig_size}")
+            ok = False
+            continue
+        h_ref = sha256_region(f_orig, upd_orig + orig_off, size)
     same = h_img == h_ref
     ok &= same
     print(f"  {'OK  ' if same else 'FEJL'} {path} ({size} bytes)")
+
+file_size = os.path.getsize(img)
+with open(img, 'rb') as f:
+    h_md5 = hashlib.md5()
+    left = file_size - 32
+    while left:
+        chunk = f.read(min(CHUNK, left))
+        if not chunk:
+            sys.exit("FEJL: uventet EOF under MD5-kontrol")
+        h_md5.update(chunk)
+        left -= len(chunk)
+    trailer = f.read(32).decode('ascii', 'replace')
+same = trailer == h_md5.hexdigest()
+ok &= same
+print(f"  {'OK  ' if same else 'FEJL'} MD5-trailer ({trailer})")
 sys.exit(0 if ok else 1)
 PYEOF
 
-echo "== FÆRDIG: $OUT = original boot-kæde + Devuan-rootfs + eMMC-parameter + DTB-patch: $DTB_PATCH =="
+echo "== FÆRDIG: $OUT = fast kernel + Devuan-rootfs + eMMC-parameter + DTB-patch: $DTB_PATCH =="
+echo "   Kernel boot: $KERNEL_BOOT ($KBOOT_BYTES byte)"
 echo
 echo "Flash boksen (den skal være i loader-tilstand, USB i OTG-porten):"
 echo "  sudo $PROJ/Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool uf $OUT"

@@ -270,10 +270,12 @@ andre skridt). Virkede med det samme: boot fra eMMC, netværk via DHCP, desktop 
 korrekte farver efter én X-genstart ved første boot (se ovenfor). resize2fs +
 swapfil gjort over ssh. Metoden er dermed verificeret på hardware.
 
-## 11. Fra flashet base til spillbar boks (16. nov 2026)
+## 11. Fra flashet base til spillbar boks (opdateret 17. dec 2026)
 
-Base-imaget er ikke stort nok til både Firefox-rootfs og vendors `system.img`.
-GPU-/WebGL-runtimen lægges derfor på efter første boot.
+Base-imaget indeholder Devuan, Firefox, udev-regler og den rettede 3.10-kernel
+(WiFi-retry + clone3/compat + EDID-fallback). Det er ikke stort nok til også at
+indeholde vendors `system.img`; GPU-/WebGL-runtimen lægges derfor på efter
+første boot.
 
 1. Byg og flash basen:
 
@@ -287,18 +289,19 @@ GPU-/WebGL-runtimen lægges derfor på efter første boot.
    bash devuan/find_box.sh
    ```
 
-3. Flash den GPU-kompatible kernel. `09`/`testflash.sh` bevarer nemlig
-   vendor-kernen `#168`, mens DDK 1.5 kræver clone3-kernen:
+3. `09`/`testflash.sh` indbygger den rettede kernel direkte via `repack_rkfw.py`.
+   Der er derfor ikke længere et separat `DI -b`-trin. Kernelbootfilen tages
+   som standard fra:
 
    ```bash
-   sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
-     DI -b devuan/gpu/kernelbuild/out/wifi-retry/ramfs-wifi-retry.img
+   devuan/gpu/kernelbuild/out/wifi-retry-edidfix/ramfs-wifi-retry-edidfix.img
    ```
 
-   Tag strømmen af/på. `wifi-retry` indeholder både clone3-fixet og de
-   længere AP6354-timeouts. Rollback er
-   `out/clone3fix/ramfs-clone3fix.img`; ved helt mistænkelig boot kan hele
-   basen flashes igen med `UF`.
+   Den indeholder WiFi-retry, clone3/compat og HDMI-EDID-fallback. Ved et
+   ældre base-image uden denne kernel kan bootpartitionen opdateres separat
+   med `upgrade_tool DI -b` (relativ sti), men et nyt `UF` af det aktuelle
+   base-image gør det ikke nødvendigt. Ved mistænkelig boot kan hele basen
+   flashes igen med `UF`.
 
 4. Installer den kendte spilruntime fra en fungerende boks:
 
