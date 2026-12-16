@@ -538,8 +538,63 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   også rettet. Brugeren har bekræftet accepttesten: spillet er synligt og
   spilbart, lyden virker, og input reagerer som forventet. Detaljer:
   `docs/log/2026-12-16-flash-ny-boks.md`.
+- **God start i en ny session (flash og accepttest af nyt base-image,
+  17. dec 2026) — NUVÆRENDE:**
+  *"Læs `OVERBLIK.md` (det aktuelle statusafsnit),
+  `docs/log/2026-12-17-base-image-kernel.md` (HELE notatet),
+  `docs/log/2026-12-16-flash-ny-boks.md` (HELE notatet),
+  `docs/boksen/flash.md` §11, `docs/faeller.md` fælde 72 og 75-80 samt
+  `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`;
+  dokumentationsrevisionen er committet som `3dc51f3`. Base-image-flowet er
+  committet som `cbac54c`, og det byggede image er registreret i `7d0674c`.
+
+  STATUS 17. dec 2026 ~00:31: Den nuværende nye boks på `192.168.0.189` er
+  provisioneret og accepteret med `wifi-retry-edidfix`-kernen: stabil skærm,
+  WebGL, `FAST-PLAY KLAR: 960x540`, lyd, input, NTP `Normal`, stabil MAC og
+  Ethernet. Den gode boks på `192.168.0.188` er urørt. Det færdige
+  `devuan/update_devuan.img` indeholder Devuan, udev-regler og
+  `wifi-retry-edidfix` via `repack_rkfw.py`; størrelse 1.522.158.040 byte,
+  SHA-256 `f5a01e26...`, RKAF `crc32_rk=20ff86f5`, MD5-trailer `55009357...`.
+
+  NÆSTE: Få brugeren til at vælge hvilken boks der skal flashes igen, tilslutte
+  USB i OTG-porten og sætte den i loader-tilstand. Flash det allerede byggede
+  image direkte fra repo-roden:
+
+  ```bash
+  sudo Linux_Upgrade_Tool_v1.23/Linux_Upgrade_Tool_v1.23/upgrade_tool \
+    uf devuan/update_devuan.img
+  ```
+
+  Start boksen, find dens IP med `bash devuan/find_box.sh`, og kontrollér ved
+  første boot at `myinit.sh` selv har udvidet rodfilsystemet og oprettet 2 GB
+  swap, at EDID fejler tre gange og derefter vælger `sucess output HDMI`, og at
+  skærmen er stabil. Provisionér derefter GPU-/spilruntime:
+
+  ```bash
+  bash devuan/gpu/provision_game_box.sh <ny-ip> <kendt-god-ip>
+  ```
+
+  Hvis begge bokse ikke kan være på nettet samtidig, brug den lokale
+  `devuan/gpu/source-cache` og `devuan/gpu/game-kit/game-runtime.tar.gz`, og
+  kør provisioning uden kilde-IP; eksportér om nødvendigt kittet først med
+  `export_game_kit.sh`. Genstart og kør accepttesten: tid/NTP, stabil MAC,
+  Ethernet/WiFi, `/system` monteret, GPU-modul, WebGL `result=OK`, synligt og
+  spillbart spil ved `FAST-PLAY KLAR: 960x540`, lyd og input. Opdatér samme
+  time `TODO.md`, `OVERBLIK.md` og et nyt dagsdateret notat i `docs/log/`.
+
+  FÆLDER: Reflash af `192.168.0.189` rydder dens rootfs og kræver ny
+  provisioning. Brug aldrig den absolutte sti som `09` printer; hold
+  billedstien under 100 tegn (`upgrade_tool` v1.23 har en 100-byte stibuffer).
+  `myinit` klarer resize og swap; `emmc_first_boot.sh` er kun fallback til
+  ældre images. Sæt `XDG_RUNTIME_DIR=/run/user/1000` ved manuelle
+  `pactl`-kald. Kernelbyg kræver GCC 12 (ikke GCC 9), byggetræ på
+  workspace-disken og `JOBS=$(nproc)`; host-`cc` bruges til `crc32_rk_host.c`.
+  Kendte untracked filer (`devuan/gpu/source-cache/`, `.claude/`,
+  `AGENTS-GOOGLE.md`, `dmesg-mmc/`, `fb0.png`, `fb0.raw.gz`) må ikke tilføjes
+  ukritisk. Fortsæt ikke med Subway-specifik FPS-tuning, før det nye base-image
+  er accepteret på hardware; Chromium-sporet er parkeret."*
 - **God start i en ny session (base-image med rettet kernel, 17. dec 2026)
-  — NUVÆRENDE:**
+  — TIDLIGERE:**
   *"Læs `docs/log/2026-12-17-base-image-kernel.md` (HELE notatet),
   `docs/log/2026-12-16-flash-ny-boks.md`, `docs/boksen/flash.md` §11 og
   `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`.
