@@ -95,6 +95,19 @@ lsmod | grep -q '^pvrsrvkm' || insmod /root/pvrsrvkm_leddaz.ko
 sh /root/gpu_up.sh 9>&-
 chmod 666 /dev/sw_sync 2>/dev/null || true
 
+# Sikkerhedsnet hvis udev-reglerne mangler eller ikke er kørt på denne boot.
+# De samme rettigheder installeres af 09, gpu_setup.sh og provision_game_box.sh.
+for dev in /dev/pvrsrvkm /dev/pvr_sync /dev/ion /dev/video_state; do
+    if [ -e "$dev" ]; then
+        chown root:video "$dev" 2>/dev/null || true
+        chmod 660 "$dev" 2>/dev/null || true
+    fi
+done
+if [ -e /dev/console ]; then
+    chown root:tty /dev/console 2>/dev/null || true
+    chmod 660 /dev/console 2>/dev/null || true
+fi
+
 say "installerer vnext12-proxyen"
 [ -r "$PROXY_BACKUP" ] || die "$PROXY_BACKUP mangler"
 cp -f "$PROXY_BACKUP" "$PROXY"
@@ -133,40 +146,6 @@ mountpoint -q "$ANDROID_EGL" \
     || mount --bind "$ANDROID_PATCHED" "$ANDROID_EGL"
 mountpoint -q "$ANDROID_EGL" \
     || die "kunne ikke bind-mounte $ANDROID_PATCHED"
-
-say "patcher IMGegl minor-version (ES 3.2 -> 3.1)"
-IMGEGL=/system/vendor/lib/libIMGegl.so
-IMGEGL_ORIG=/root/libIMGegl.orig
-IMGEGL_PATCHED=/root/egl_patch/libIMGegl.so
-IMGEGL_OFFSET=37268
-IMGEGL_ORIG_BYTES=00f22c82
-IMGEGL_PATCH_BYTES=00bf00bf
-mkdir -p "$(dirname "$IMGEGL_PATCHED")"
-if mountpoint -q "$IMGEGL"; then
-    now=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL" |
-        tr -d ' \n')
-    [ "$now" = "$IMGEGL_PATCH_BYTES" ] \
-        || die "$IMGEGL er mountet, men har uventede bytes: $now"
-else
-    if [ ! -f "$IMGEGL_ORIG" ]; then
-        cp -a "$IMGEGL" "$IMGEGL_ORIG"
-    fi
-    orig=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL_ORIG" |
-        tr -d ' \n')
-    [ "$orig" = "$IMGEGL_ORIG_BYTES" ] \
-        || die "uventet IMGegl-original ved offset $IMGEGL_OFFSET: $orig"
-    cp -a "$IMGEGL_ORIG" "$IMGEGL_PATCHED"
-    printf '\x00\xbf\x00\xbf' |
-        dd of="$IMGEGL_PATCHED" bs=1 seek="$IMGEGL_OFFSET" \
-            count=4 conv=notrunc status=none
-    now=$(od -An -v -tx1 -j "$IMGEGL_OFFSET" -N 4 "$IMGEGL_PATCHED" |
-        tr -d ' \n')
-    [ "$now" = "$IMGEGL_PATCH_BYTES" ] \
-        || die "IMGegl-patch gav uventede bytes: $now"
-    mount --bind "$IMGEGL_PATCHED" "$IMGEGL"
-fi
-mountpoint -q "$IMGEGL" \
-    || die "kunne ikke bind-mounte $IMGEGL_PATCHED"
 
 say "sikrer aktiv X-VT"
 XVT=$(pgrep -ax Xorg | grep -o 'vt[0-9]*' | head -1 || true)

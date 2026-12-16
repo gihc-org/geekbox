@@ -26,10 +26,14 @@ DEFAULT_SRC=/tmp/lollipop_kernel
 [ -d "$PROJ/lollipop_kernel_src" ] && DEFAULT_SRC="$PROJ/lollipop_kernel_src"
 SRC=${SRC:-$DEFAULT_SRC}
 SRC_COMMIT=${SRC_COMMIT:-HEAD}
-BUILD=${BUILD_DIR:-/tmp/kb_${MODE}}
+BUILD_ROOT=${BUILD_ROOT:-$PROJ/devuan/gpu/kernelbuild/work}
+BUILD=${BUILD_DIR:-$BUILD_ROOT/$MODE}
 OUT="$PROJ/devuan/gpu/kernelbuild/out/$MODE"
 KBCC=${KBCC:-/tmp/kbcc}
-JOBS=${JOBS:-8}
+JOBS=${JOBS:-$(nproc)}
+if [ -n "${CONFIG_SRC:-}" ]; then
+    CONFIG_SRC=$(readlink -f "$CONFIG_SRC")
+fi
 
 [ -x "$KBCC/aarch64-linux-gnu-gcc" ] || { echo "FEJL: mangler $KBCC/aarch64-linux-gnu-gcc"; exit 1; }
 
@@ -75,6 +79,38 @@ cat >> "$BUILD/arch/arm64/kernel/sys32.S" <<'EOF'
 	.quad sys_ni_syscall
 	.endr
 EOF
+# 16. dec 2026: HDMI-EDID-parseren returnerede SUCCESS ved header- og
+# checksumfejl, fordi betingelsen brugte "extend_num < 1 && extend_num > 4"
+# (altid falsk). Dermed sprang hdmi_wq_parse_edid sine tre genforsøg over, og
+# hdmi_ouputmode_select valgte DVI i stedet for sin tilsigtede HDMI-fallback
+# på en boks, hvor TV'et ikke svarede på EDID ved boot. Returnér rc, så både
+# genforsøg og HDMI-fallback virker.
+echo "== HDMI EDID: returnér parsefejl så driveren genprøver og vælger HDMI =="
+EDID_C="$BUILD/drivers/video/rockchip/hdmi/rockchip-hdmi-edid.c"
+python3 - "$EDID_C" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = """out:
+\tif ((rc != E_HDMI_EDID_SUCCESS) &&
+\t    (*extend_num < 1 && *extend_num > 4))
+\t\treturn rc;
+\telse
+\t\treturn E_HDMI_EDID_SUCCESS;
+"""
+new = """out:
+\t/*
+\t * Return parse errors so hdmi_wq_parse_edid can retry and
+\t * hdmi_ouputmode_select can use its HDMI fallback.
+\t */
+\treturn rc;
+"""
+if old not in text:
+    raise SystemExit("FEJL: forventet EDID-blok ikke fundet i %s" % path)
+path.write_text(text.replace(old, new, 1))
+PY
 # Kun .c_shipped findes i friskt træ; bygget kopierer den (og evt. regenererer
 # fra .l hvis .l er nyere — derfor touches _shipped til nyere end .l).
 sed -i 's/^YYLTYPE yylloc;$/extern YYLTYPE yylloc;/' "$BUILD/scripts/dtc/dtc-lexer.lex.c_shipped"
@@ -127,7 +163,7 @@ if [ -n "${CONFIG_ENABLE:-}" ]; then
 fi
 cp .config "$OUT.config" 2>/dev/null || { mkdir -p "$OUT"; cp .config "$OUT.config"; }
 
-echo "== byg Image (gcc-9, -j$JOBS) =="
+echo "== byg Image (gcc-$GCC_MAJOR, -j$JOBS) =="
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOBS" Image 2>&1 | tail -20
 
 mkdir -p "$OUT"

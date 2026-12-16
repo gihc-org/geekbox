@@ -196,25 +196,40 @@ echo "== overscan-kompensation i sessionen =="
 # derfor lxsession-autostart (uden @: den skal kun køre én gang).
 install -D -m 755 "$PROJ/devuan/fb_overscan.py" "$ROOTFS/usr/local/bin/fb_overscan.py"
 # /dev/fb0 er root:video — uden gruppen fejler scriptet tavst i autostart.
+# /dev/console er root:tty — uden gruppen fejler Firefox' EGL/glxtest-probe.
 # 07 sætter gruppen ved useradd; her sikres det også for ældre rootfs'er (idempotent).
 python3 - "$ROOTFS/etc/group" <<'PYEOF'
 import sys
 sti = sys.argv[1]
 linjer = open(sti).read().splitlines()
-ud = []
-for linje in linjer:
-    felt = linje.split(":")
-    if felt[0] == "video" and len(felt) == 4:
-        medlemmer = [m for m in felt[3].split(",") if m]
-        if "kristian" not in medlemmer:
-            medlemmer.append("kristian")
-        felt[3] = ",".join(medlemmer)
-        linje = ":".join(felt)
-    ud.append(linje)
-open(sti, "w").write("\n".join(ud) + "\n")
+for gruppe in ("video", "tty"):
+    ud = []
+    for linje in linjer:
+        felt = linje.split(":")
+        if felt[0] == gruppe and len(felt) == 4:
+            medlemmer = [m for m in felt[3].split(",") if m]
+            if "kristian" not in medlemmer:
+                medlemmer.append("kristian")
+            felt[3] = ",".join(medlemmer)
+            linje = ":".join(felt)
+        ud.append(linje)
+    linjer = ud
+open(sti, "w").write("\n".join(linjer) + "\n")
 PYEOF
-grep -q "^video:.*kristian" "$ROOTFS/etc/group" || \
-    { echo "FEJL: kunne ikke føje kristian til video-gruppen i rootfs'en"; exit 1; }
+for gruppe in video tty; do
+    grep -q "^$gruppe:.*kristian" "$ROOTFS/etc/group" || \
+        { echo "FEJL: kunne ikke føje kristian til $gruppe-gruppen i rootfs'en"; exit 1; }
+done
+
+echo "== udev-regler for GPU-enheder =="
+# Firefox/EGL kører som kristian og skal kunne åbne disse enheder:
+#   console           -> root:tty   0660
+#   ion/video_state   -> root:video 0660
+#   pvr_sync/pvrsrvkm -> root:video 0660
+for rule in "$PROJ/devuan/gpu/udev/"*-webgl.rules; do
+    install -D -m 644 "$rule" \
+        "$ROOTFS/etc/udev/rules.d/$(basename "$rule")"
+done
 AUTOSTART=$ROOTFS/etc/xdg/lxsession/LXDE/autostart
 if [ -f "$AUTOSTART" ]; then
     grep -q fb_overscan "$AUTOSTART" || \

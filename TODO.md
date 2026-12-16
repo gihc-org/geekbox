@@ -512,8 +512,40 @@ Videre (prioriteret rækkefølge, aftalt aug 2026):
   endelige internet-/DNS-status på den kørende boks er ikke verificeret.
   `myinit` har fået en link-watchdog, og `09` tilføjer
   `127.0.1.1 geekbox` til `/etc/hosts`.
+- [x] **16. dec 2026: Ny boks flashet, provisioneret og stabil.**
+  Den nye boks på `192.168.0.189` kører nu `wifi-retry-edidfix`-kernen
+  (`3.10.0 #1 SMP PREEMPT Wed Dec 16 23:34:56 CET 2026`). EDID-læsningen
+  fejler fortsat tre gange ved boot, men kernelrettelsen aktiverer
+  genforsøg og HDMI-fallback: `EDID error, assume sink as HDMI` →
+  `sucess output HDMI` i stedet for DVI. Skærmen er stabil uden vibrationer.
+  WebGL (`GETCONTEXT ... result=OK`), `FAST-PLAY KLAR: 960x540`, lyd
+  (`alsa_output.dmixer`), NTP `Normal`, stabil MAC og Ethernet er verificeret.
+  Manglende udev-regler, `tty`-gruppe og en forældet IMGegl-bind-mount blev
+  også rettet. Brugeren har bekræftet accepttesten: spillet er synligt og
+  spilbart, lyden virker, og input reagerer som forventet. Detaljer:
+  `docs/log/2026-12-16-flash-ny-boks.md`.
+- **God start i en ny session (ny boks stabil og base-image, 16. dec 2026)
+  — NUVÆRENDE:**
+  *"Læs `docs/log/2026-12-16-flash-ny-boks.md` (HELE notatet), `README.md`
+  afsnittet om `upgrade_tool` v1.23, `docs/boksen/flash.md` §11 og
+  `devuan/gpu/kernelbuild/README.md`. Branch er `firefox-fps-tuning`;
+  læs `git status`/`git diff` og overskriv intet; kendte untracked filer som
+  `devuan/gpu/source-cache/` må ikke tilføjes ukritisk.
+
+  STATUS 16. dec 2026 ~23:51: Den nye boks kører den nye kerne med
+  WiFi-retry + clone3/compat + EDID-fallback og er stabil uden flimmer.
+  EDID fejler fortsat ved boot, men driveren vælger korrekt HDMI-fallback.
+  WebGL, fast-play, synligt spil, lyd og input er verificeret og accepteret.
+  Den gode boks er urørt.
+
+  NÆSTE: integrér `wifi-retry-edidfix`-kernen i base-image-flowet
+  (`09_make_emmc_img.sh`/`testflash.sh`), så en ny `UF` ikke efterlader
+  vendor-kernel #168 eller den ældre clone3-kernel. Byg derefter nyt
+  base-image og gentag flash/accepttest. FÆLDER: `upgrade_tool` v1.23 har
+  en fast 100-byte stibuffer — brug relativ billedsti; GCC 12 på Trixie;
+  kernelbyggetræet skal ligge på workspace-disken, ikke `/tmp`-tmpfs."*
 - **God start i en ny session (fuld GPU-runtime og WiFi-robusthed, 26. nov
-  2026) — NUVÆRENDE:**
+  2026) — TIDLIGERE:**
   *"Læs `docs/log/2026-11-26-god-boks-wifi.md` (HELE notatet),
   `docs/log/2026-11-25-flash-naeste-boks.md` (HELE notatet),
   `docs/faeller.md` fælde 71-74 og

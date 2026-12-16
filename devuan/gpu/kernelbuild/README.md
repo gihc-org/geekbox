@@ -15,8 +15,9 @@ draw_buffers OK (ES2+ES3), WebGL OK, `GL_VERSION "OpenGL ES 3.1 build
 har 1.5-kilde, men på 4.4.83) — dagevis arbejde, ikke nødvendigt.
 
 Byg-værktøj: `build_kernel.sh` med `CONFIG_ENABLE`/`CONFIG_DISABLE` + automatisk
-compat-403-patch (se fælder). Nuværende billede:
-`out/test-trace2/ramfs-test-trace2-id.img` (id `432b1de2…`).
+compat-403-patch (se fælder). Historiske builds brugte GCC 9; på Debian 13
+(Trixie) bruges GCC 12. Byggetræet ligger nu på workspace-disken under
+`work/<mode>` og bruger `nproc` jobs, så `/tmp`-tmpfs ikke fyldes.
 
 Fælder (målt): `--enable TRACING` alene virker ikke (promptløs bool) — brug
 `ENABLE_DEFAULT_TRACERS`; pak ALTID med `package_bootimg.py` (Rockchip-SHA1-`id`,
@@ -27,9 +28,9 @@ gruppe 3003 på boksen; slå fra i næste byg); bcmdhd mangler (wifi).
 ## Byg
 
 ```bash
-sudo apt-get install -y gcc-9-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+sudo apt-get install -y gcc-12-aarch64-linux-gnu binutils-aarch64-linux-gnu \
   u-boot-tools device-tree-compiler bison flex
-mkdir -p /tmp/kbcc && ln -s /usr/bin/aarch64-linux-gnu-gcc-9 /tmp/kbcc/aarch64-linux-gnu-gcc
+mkdir -p /tmp/kbcc && ln -sf /usr/bin/aarch64-linux-gnu-gcc-12 /tmp/kbcc/aarch64-linux-gnu-gcc
 bash devuan/gpu/kernelbuild/build_kernel.sh baseline
 bash devuan/gpu/kernelbuild/package_bootimg.py \
   devuan/gpu/kernelbuild/out/baseline/Image \
@@ -55,11 +56,15 @@ er de ORIGINALE — dvs. ingen DTB-ændring ved testen.
 ```bash
 WIFI_POWERUP_MAX_RETRY=1 WIFI_POWERUP_WAIT_MS=5000 \
 WIFI_TURNON_DELAY_MS=500 WIFI_TURNOFF_DELAY_MS=200 \
-CONFIG_SRC=out/test.config bash devuan/gpu/kernelbuild/build_kernel.sh wifi-retry
+CONFIG_SRC="$PWD/devuan/gpu/kernelbuild/out/wifi-retry.config" \
+  bash devuan/gpu/kernelbuild/build_kernel.sh wifi-retry
 ```
 
-Dette ændrer kun bcmdhd-timing, ikke PVR-/modulkonfigurationen. Pak altid den
-nye `Image` med `package_bootimg.py`, og flash kun bootpartitionen med `DI -b`.
+Dette ændrer kun bcmdhd-timing, ikke PVR-/modulkonfigurationen. `build_kernel.sh`
+indeholder også EDID-fallback-rettelsen fra 16. dec 2026: en ugyldig EDID
+returnerer nu fejl, så `hdmi_wq_parse_edid()` genprøver og derefter vælger
+driverens tilsigtede HDMI-fallback i stedet for DVI. Pak altid den nye `Image`
+med `package_bootimg.py`, og flash kun bootpartitionen med `DI -b`.
 
 Testet 26. nov 2026 på den kendte boks: WiFi-retry-kernen bootede med
 `Register interface [wlan0]` og `Firmware up`; WiFi-SSH virkede på

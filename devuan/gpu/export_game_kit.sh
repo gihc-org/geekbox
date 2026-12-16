@@ -44,6 +44,7 @@ PATHS=(
     root/pvrsrvkm_leddaz.ko
     root/egl_proxy_dcc0a68f.so.bak
     root/libEGL_android.orig
+    etc/udev/rules.d/99-*-webgl.rules
     home/kristian/ffprof
 )
 

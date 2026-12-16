@@ -76,7 +76,7 @@ python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest \
 python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest --check
 getent group inet >/dev/null || groupadd -g 3003 inet
 usermod -g inet _chrony
-usermod -aG inet kristian
+usermod -aG video,tty,inet kristian
 service chrony restart
 geekbox-clock-sync sync || true
 chown -R kristian:kristian /home/kristian/ffprof
@@ -105,7 +105,12 @@ test -f /usr/local/lib/libhybris/eglplatform_x11.so
 test -f /usr/local/lib/firefox-webgl/system_shim.so
 test -f /home/kristian/ffprof/user.js
 test "$(id -g _chrony)" = 3003
+id kristian | grep -q "(video)"
+id kristian | grep -q "(tty)"
 id kristian | grep -q "(inet)"
+for rule in console ion pvr_sync pvrsrvkm video_state; do
+    test -f "/etc/udev/rules.d/99-$rule-webgl.rules"
+done
 python3 /root/patch_glxtest.py /usr/lib/firefox-esr/glxtest --check
 messagebus_gid=$(getent group messagebus | cut -d: -f3)
 test "$(stat -c "%u:%g:%a" /usr/lib/dbus-1.0/dbus-daemon-launch-helper)" = \

@@ -1,0 +1,1 @@
+KERNEL=="pvr_sync", MODE="0660", GROUP="video"

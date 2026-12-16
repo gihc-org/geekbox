@@ -119,6 +119,16 @@ else
     rm -rf "$STAGE"
 fi
 
+echo "== 2b. udev-regler for GPU-enheder =="
+ssh "${SSH_OPTS[@]}" "root@$BOX" 'mkdir -p /etc/udev/rules.d'
+for rule in "$HERE/udev/"*-webgl.rules; do
+    [ -f "$rule" ] || continue
+    scp "${SCP_OPTS[@]}" "$rule" "root@$BOX:/etc/udev/rules.d/"
+done
+ssh "${SSH_OPTS[@]}" "root@$BOX" \
+    'chmod 644 /etc/udev/rules.d/99-*-webgl.rules &&
+     udevadm control --reload-rules 2>/dev/null || true'
+
 echo "== 3. headere (kun nødvendige hvis der skal BYGGES på boksen) =="
 TAR=$(mktemp)
 (cd "$VENDOR/usr/local/include" && tar czf "$TAR" .)

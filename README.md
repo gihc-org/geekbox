@@ -82,6 +82,7 @@ Vigtige erfaringer:
 - `RL`/`WL` direkte i Loader-tilstand gav "The Device did not support this operation" på denne boks — brug `DI` til partitions-skrivning, `UF` til hele imaget
 - **`RS` er ubrugelig i denne build:** parseren afviser alle argument-varianter ("command is invalid"). Readback fra eMMC gøres i stedet med `dd` fra en kørende boks (se docs/boksen/flash.md §9-10). Og kør aldrig `upgrade_tool` helt uden argumenter mens boksen er tilsluttet — uden TTY looper den enhedsvalg-prompten uendeligt
 - Boksen reagerer ikke på `RD` — tag strømmen af/på for at genstarte
+- **Hold billedstien under 100 tegn:** `upgrade_tool` v1.23 kopierer filstien til en fast 100-byte buffer i `handle_command()`. En absolut sti på 108 tegn gav `*** buffer overflow detected ***` før flashning. Kør fra repo-roden med en relativ sti, fx `devuan/gpu/kernelbuild/out/.../ramfs-....img`
 
 ## Seriel konsol (debugging)
 
